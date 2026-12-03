@@ -1,0 +1,46 @@
+---
+code: "G-01"
+title: "Compiling MATIS Verilog-A Models for NGSPICE via OpenVAF"
+category: "Simulation Workflow"
+updated: "2026-10"
+summary: "Step-by-step OpenVAF / OSDI compilation workflow to load MATIS-M01 and MATIS-M02 Verilog-A compact models into open-source NGSPICE 42+."
+order: 1
+---
+
+## Overview
+
+NGSPICE supports standard Verilog-A compact models natively through the **OSDI (Open Source Device Interface)** binary interface compiled by **OpenVAF**. This eliminates legacy ADMS XML workarounds and allows direct execution of MATIS electro-thermal models on Linux, macOS, and CI pipelines.
+
+## 1. Compile `.va` to `.osdi`
+
+Download the `openvaf` binary and compile `matis_m01_rram.va` from the `MATIS-M01` repository:
+
+```bash
+git clone https://github.com/walislab/matis-m01-hfox-rram.git
+cd matis-m01-hfox-rram
+openvaf src/matis_m01_rram.va -o build/matis_m01_rram.osdi
+```
+
+## 2. Load the OSDI Shared Module in NGSPICE
+
+Inside your `.control` block, invoke `osdi` before running DC or transient sweeps:
+
+```ini
+* Crossbar single-cell sweep testbench
+.model rram_dev matis_m01_rram g0=0.25e-9 gmin=0.20e-9 gmax=1.70e-9
+Vbias top 0 DC 0
+Rload bot 0 500
+N1 top bot rram_dev
+
+.control
+  osdi ./build/matis_m01_rram.osdi
+  dc Vbias 0 1.8 0.01
+  plot -i(Vbias) vs v(top)
+.endc
+.end
+```
+
+## 3. Convergence Checklist
+
+- Always initialize internal thermal (`temp_node`) and gap (`gap_node`) states via `.ic` or explicit `V(gap_node) <+ ...` initial conditions when simulating pulse trains faster than $20\,\text{ns}$.
+- Enable `option method=gear` for stiff thermal-relaxation systems in `MATIS-M02`.

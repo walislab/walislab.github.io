@@ -1,0 +1,76 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const research = (await getCollection('research')).sort(
+  (a, b) => a.data.order - b.data.order
+);
+---
+
+<BaseLayout
+  title="Research · MATIS Lab"
+  description="Active experimental and compact-modeling research thrusts at MATIS Lab, IIT Madras."
+>
+  <section class="border-b border-rule">
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 pt-12 pb-14">
+      <p class="font-mono text-xs text-graphite mb-6">
+        <a href="/" class="hover:text-vermilion">Home</a> / Research
+      </p>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+        <div class="lg:col-span-9 space-y-4">
+          <h1 class="font-display text-5xl sm:text-6xl font-semibold tracking-[-0.04em] leading-[0.96] text-ink">
+            Research Monographs
+          </h1>
+          <p class="text-base text-graphite max-w-2xl leading-relaxed">
+            Each thrust pairs electrical characterization in EE3 with analytical,
+            $C_\infty$-continuous Verilog-A compact models and reproducible
+            benchmarking suites.
+          </p>
+        </div>
+        <div class="lg:col-span-3 lg:text-right font-mono text-xs text-graphite tabular-nums">
+          {research.length} ACTIVE THRUSTS
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-6">
+      <div class="divide-y divide-rule">
+        {
+          research.map((item, idx) => (
+            <a
+              href={`/research/${item.id}`}
+              class="group py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+              data-reveal
+            >
+              <div class="lg:col-span-2 flex items-baseline gap-4">
+                <span class="font-display text-4xl font-light text-graphite/40 group-hover:text-vermilion transition-colors tabular-nums">
+                  0{idx + 1}
+                </span>
+                <span class="font-mono text-xs text-graphite">{item.data.code}</span>
+              </div>
+
+              <div class="lg:col-span-7 space-y-3">
+                <h2 class="font-display text-3xl sm:text-4xl font-medium tracking-[-0.03em] text-ink group-hover:translate-x-1.5 transition-transform duration-300">
+                  {item.data.title}
+                </h2>
+                <p class="text-base text-ink/85">{item.data.subtitle}</p>
+                <p class="text-sm text-graphite leading-relaxed max-w-2xl">
+                  {item.data.summary}
+                </p>
+                <p class="font-mono text-xs text-graphite pt-1">
+                  {item.data.tags.join(' · ')}
+                </p>
+              </div>
+
+              <div class="lg:col-span-3 lg:text-right font-mono text-xs text-graphite group-hover:text-vermilion transition-colors pt-2">
+                Read Monograph →
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</BaseLayout>

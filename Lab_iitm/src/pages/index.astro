@@ -1,0 +1,294 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import IVCurvePlot from '../components/IVCurvePlot.astro';
+import MiniIVSparkline from '../components/MiniIVSparkline.astro';
+
+const [research, models, publications] = await Promise.all([
+  getCollection('research'),
+  getCollection('models'),
+  getCollection('publications'),
+]);
+
+const sortedResearch = [...research].sort((a, b) => a.data.order - b.data.order);
+const sortedModels = [...models].sort((a, b) =>
+  a.data.modelId.localeCompare(b.data.modelId)
+);
+const recentPublications = [...publications]
+  .sort((a, b) => b.data.year - a.data.year)
+  .slice(0, 4);
+---
+
+<BaseLayout title="MATIS Lab · IIT Madras">
+  <!-- Editorial Hero -->
+  <section class="border-b border-rule">
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 pt-12 pb-16 lg:pt-20 lg:pb-24">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+        <!-- Left: Typography & Thesis -->
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-10 lg:pt-2">
+          <div class="space-y-6">
+            <p class="font-mono text-xs text-graphite tracking-tight">
+              IIT MADRAS · ELECTRICAL ENGINEERING · EE3
+            </p>
+
+            <h1 class="font-display text-[clamp(3.75rem,7.5vw,6.5rem)] font-bold leading-[0.9] tracking-[-0.045em] text-ink">
+              MATIS
+            </h1>
+
+            <p class="font-display text-xl sm:text-2xl font-normal text-graphite leading-snug tracking-[-0.02em] max-w-md">
+              Materials &amp; Advanced Technology for Integrated Systems
+            </p>
+
+            <p class="text-[15px] text-ink/80 leading-relaxed max-w-md pt-2">
+              We formulate physics-based Verilog-A compact models, electro-thermal
+              transport descriptions, and electrical characterization workflows for
+              resistive memories, diffusive synapses, and 2D nanoelectronics.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-8 pt-2 font-mono text-xs uppercase tracking-wider">
+            <a
+              href="/models"
+              class="inline-flex items-center gap-2.5 text-ink hover:text-vermilion transition-colors font-medium group"
+            >
+              <span class="border-b border-ink group-hover:border-vermilion pb-0.5">
+                Explore Compact Models
+              </span>
+              <span class="transition-transform group-hover:translate-x-1">→</span>
+            </a>
+
+            <a
+              href="/publications"
+              class="inline-flex items-center gap-2 text-graphite hover:text-ink transition-colors group"
+            >
+              <span class="border-b border-transparent group-hover:border-ink pb-0.5">
+                Publications
+              </span>
+              <span>→</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Right: Live Interactive Instrument Plot -->
+        <div class="lg:col-span-7">
+          <IVCurvePlot
+            title="KEITHLEY 4200A-SCS · QUASI-STATIC SWEEP"
+            caption="Fig. 1 — Pinched memristive hysteresis dynamics (hover to probe, click Sweep to animate)"
+            initialVSweep={1.6}
+            initialRRatio={50}
+            vSet={0.95}
+            vReset={-0.85}
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Research Programs (Editorial Index Rows) -->
+  <section class="border-b border-rule" data-reveal>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-16 lg:py-20">
+      <div class="flex items-baseline justify-between pb-6 border-b border-ink/25">
+        <div class="flex items-baseline gap-4">
+          <span class="font-mono text-xs text-vermilion">01</span>
+          <h2 class="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-ink">
+            Research Thrusts
+          </h2>
+        </div>
+        <a
+          href="/research"
+          class="link-sweep font-mono text-xs text-graphite hover:text-ink"
+        >
+          All monographs →
+        </a>
+      </div>
+
+      <div class="divide-y divide-rule">
+        {
+          sortedResearch.map((area) => (
+            <a
+              href={`/research/${area.id}`}
+              class="group py-8 grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8 items-baseline transition-all duration-300"
+            >
+              <div class="md:col-span-2 font-mono text-xs text-graphite group-hover:text-vermilion transition-colors">
+                {area.data.code}
+              </div>
+              <div class="md:col-span-5">
+                <h3 class="font-display text-2xl sm:text-[1.75rem] font-medium tracking-[-0.025em] text-ink group-hover:translate-x-1.5 transition-transform duration-300">
+                  {area.data.title}
+                </h3>
+              </div>
+              <div class="md:col-span-4 text-sm text-graphite leading-relaxed">
+                {area.data.summary}
+              </div>
+              <div class="md:col-span-1 md:text-right font-mono text-sm text-graphite group-hover:text-vermilion group-hover:translate-x-1 transition-all">
+                →
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Compact Models Specimen Catalog -->
+  <section class="border-b border-rule" data-reveal>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-16 lg:py-20">
+      <div class="flex items-baseline justify-between pb-6 border-b border-ink/25">
+        <div class="flex items-baseline gap-4">
+          <span class="font-mono text-xs text-vermilion">02</span>
+          <h2 class="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-ink">
+            Compact Model Specimens
+          </h2>
+        </div>
+        <a
+          href="/models"
+          class="link-sweep font-mono text-xs text-graphite hover:text-ink"
+        >
+          Full datasheet hub →
+        </a>
+      </div>
+
+      <div class="divide-y divide-rule">
+        {
+          sortedModels.map((model) => (
+            <a
+              href={`/models/${model.id}`}
+              class="group py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center hover:bg-surface/35 transition-colors px-2 -mx-2"
+            >
+              <div class="lg:col-span-2 flex items-center gap-4">
+                <MiniIVSparkline
+                  vSweep={model.data.ivPreset.vSweep}
+                  vSet={model.data.ivPreset.vSet}
+                  vReset={model.data.ivPreset.vReset}
+                  rRatio={model.data.ivPreset.rRatio}
+                />
+              </div>
+
+              <div class="lg:col-span-5 space-y-1">
+                <div class="flex items-baseline gap-3">
+                  <span class="font-mono text-xs text-vermilion font-medium">
+                    {model.data.modelId}
+                  </span>
+                  <h3 class="font-display text-xl font-medium tracking-[-0.02em] text-ink group-hover:text-vermilion transition-colors">
+                    {model.data.title}
+                  </h3>
+                </div>
+                <p class="font-mono text-xs text-graphite">
+                  {model.data.deviceType}
+                </p>
+              </div>
+
+              <div class="lg:col-span-3 font-mono text-xs text-graphite">
+                {model.data.simulator.join(' · ')}
+              </div>
+
+              <div class="lg:col-span-2 flex items-center lg:justify-end gap-4 font-mono text-xs">
+                <span class="text-graphite tabular-nums">{model.data.version}</span>
+                <span class="text-ink group-hover:text-vermilion group-hover:translate-x-1 transition-all">
+                  Spec →
+                </span>
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Recent Publications -->
+  <section data-reveal>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-16 lg:py-20">
+      <div class="flex items-baseline justify-between pb-6 border-b border-ink/25">
+        <div class="flex items-baseline gap-4">
+          <span class="font-mono text-xs text-vermilion">03</span>
+          <h2 class="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-ink">
+            Selected Publications
+          </h2>
+        </div>
+        <a
+          href="/publications"
+          class="link-sweep font-mono text-xs text-graphite hover:text-ink"
+        >
+          Complete index →
+        </a>
+      </div>
+
+      <ul class="divide-y divide-rule">
+        {
+          recentPublications.map((pub) => (
+            <li class="py-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-baseline">
+              <div class="md:col-span-2 font-mono text-xs text-graphite tabular-nums flex items-center gap-3">
+                <span class="text-ink font-medium">{pub.data.year}</span>
+                <span>{pub.data.type}</span>
+              </div>
+
+              <div class="md:col-span-7 space-y-1">
+                <h3 class="text-base font-medium text-ink leading-snug">
+                  {pub.data.title}
+                </h3>
+                <p class="text-xs text-graphite">
+                  {pub.data.authors.join(', ')} · {pub.data.venue}
+                </p>
+              </div>
+
+              <div class="md:col-span-3 flex flex-wrap md:justify-end items-center gap-4 font-mono text-xs">
+                {pub.data.doi && (
+                  <a
+                    href={`https://doi.org/${pub.data.doi}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link-sweep text-ink hover:text-vermilion"
+                  >
+                    DOI ↗
+                  </a>
+                )}
+                {pub.data.codeUrl && (
+                  <a
+                    href={pub.data.codeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link-sweep text-ink hover:text-vermilion"
+                  >
+                    Code ↗
+                  </a>
+                )}
+                <button
+                  type="button"
+                  data-copy-bibtex={pub.data.bibtex}
+                  class="link-sweep text-graphite hover:text-vermilion cursor-pointer"
+                >
+                  BibTeX
+                </button>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  function bindHomeBibtex() {
+    document.querySelectorAll<HTMLButtonElement>('[data-copy-bibtex]').forEach((btn) => {
+      if (btn.dataset.bound === '1') return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', async () => {
+        const bib = btn.dataset.copyBibtex || '';
+        try {
+          await navigator.clipboard.writeText(bib);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          btn.classList.add('text-vermilion');
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('text-vermilion');
+          }, 1500);
+        } catch {}
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', bindHomeBibtex);
+  bindHomeBibtex();
+</script>
