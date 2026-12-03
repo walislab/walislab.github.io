@@ -59,3 +59,14 @@ All collections use Astro's Content Layer `glob()` loaders under `Lab_iitm/src/c
    npm run dev -- --host 127.0.0.1 --port 4321
    ```
 3. Commit changes and push `main` to GitHub (`origin` -> `walislab/walislab.github.io`) to trigger `.github/workflows/deploy.yml`.
+
+## Private Cleanroom Repo & Portal (`fab-recipes/`)
+
+- **Isolation:** `fab-recipes/` is gitignored at the workspace root (`.gitignore`) and maintains its own independent git repository so private travelers never leak into `walislab.github.io`.
+- **Hybrid Structure:** Plain GitHub-readable Markdown SOPs in `travelers/`, `tools/`, `metrology/`, and `masks/` are consumed directly by the styled Astro portal in `fab-recipes/portal/` via `glob()` loaders (`noindex, nofollow` via `public/_headers` and `public/robots.txt`).
+- **Build & Preview Portal:**
+  ```bash
+  cd fab-recipes/portal
+  npm run check && npm run build
+  ```
+- **Deploy Private Portal:** Host `fab-recipes/portal/dist/` behind Cloudflare Access (GitHub Org SSO), GitHub Enterprise Private Pages, or IITM Campus Intranet, and push `fab-recipes/` to the private `walislab/fab-recipes` GitHub repo.
