@@ -1,0 +1,93 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('resources');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<BaseLayout title={`${entry.data.code} · ${entry.data.title} — MATIS Lab`}>
+  <section class="border-b border-rule">
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 pt-10 pb-12">
+      <nav aria-label="Breadcrumb" class="font-mono text-xs text-graphite mb-6">
+        <a href="/" class="hover:text-vermilion">Home</a>
+        <span class="mx-2">/</span>
+        <a href="/resources" class="hover:text-vermilion">Resources</a>
+        <span class="mx-2">/</span>
+        <span class="text-ink">{entry.data.code}</span>
+      </nav>
+
+      <div class="space-y-4 max-w-4xl">
+        <div class="font-mono text-xs text-vermilion">
+          {entry.data.code} · {entry.data.category} · Updated {entry.data.updated}
+        </div>
+        <h1 class="font-display text-4xl sm:text-5xl font-semibold tracking-[-0.04em] text-ink leading-[1.02]">
+          {entry.data.title}
+        </h1>
+        <p class="text-base text-graphite leading-relaxed max-w-2xl">
+          {entry.data.summary}
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-12">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <aside class="lg:col-span-3 lg:sticky lg:top-24 space-y-8 order-2 lg:order-1">
+          {
+            tocHeadings.length > 0 && (
+              <div class="border-l border-rule pl-4 space-y-2.5">
+                <p class="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                  Sections
+                </p>
+                <ul class="space-y-2 text-sm">
+                  {tocHeadings.map((h) => (
+                    <li>
+                      <a
+                        href={`#${h.slug}`}
+                        class="text-graphite hover:text-vermilion transition-colors block"
+                      >
+                        {h.text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+
+          <div class="border-l-2 border-vermilion pl-4 space-y-2">
+            <p class="font-mono text-[10px] uppercase tracking-wider text-vermilion font-medium">
+              Restricted Repository
+            </p>
+            <p class="text-xs text-graphite leading-relaxed">
+              Cleanroom ALD/PVD recipes &amp; wafer logs require GitHub org membership.
+            </p>
+            <a
+              href="https://github.com/walislab/fab-recipes"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link-sweep font-mono text-xs text-ink hover:text-vermilion"
+            >
+              walislab/fab-recipes ↗
+            </a>
+          </div>
+        </aside>
+
+        <article class="lg:col-span-9 prose prose-matis min-w-0 order-1 lg:order-2">
+          <Content />
+        </article>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

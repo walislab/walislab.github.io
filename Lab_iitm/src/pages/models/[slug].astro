@@ -1,0 +1,340 @@
+---
+import { getCollection, render } from 'astro:content';
+import { Code } from 'astro:components';
+import katex from 'katex';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import IVCurvePlot from '../../components/IVCurvePlot.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('models');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+
+const allPubs = await getCollection('publications');
+const relatedPubs = allPubs
+  .filter((p) => p.data.modelId === entry.data.modelId)
+  .sort((a, b) => b.data.year - a.data.year);
+
+const renderSymbol = (latex: string) =>
+  katex.renderToString(latex, { throwOnError: false, displayMode: false });
+
+const mapShikiLang = (lang: string) => {
+  if (lang === 'verilog') return 'verilog';
+  if (lang === 'python') return 'python';
+  return 'ini';
+};
+---
+
+<BaseLayout
+  title={`${entry.data.modelId} · ${entry.data.title} — MATIS`}
+  description={entry.data.summary}
+>
+  <!-- Specimen Header -->
+  <section class="border-b border-rule">
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 pt-10 pb-12">
+      <nav aria-label="Breadcrumb" class="font-mono text-xs text-graphite mb-6">
+        <a href="/" class="hover:text-vermilion">Home</a>
+        <span class="mx-2">/</span>
+        <a href="/models" class="hover:text-vermilion">Models</a>
+        <span class="mx-2">/</span>
+        <span class="text-ink">{entry.data.modelId}</span>
+      </nav>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+        <div class="lg:col-span-9 space-y-4">
+          <div class="flex flex-wrap items-center gap-4 font-mono text-xs">
+            <span class="text-vermilion font-semibold">{entry.data.modelId}</span>
+            <span class="text-graphite">{entry.data.version}</span>
+            <span class="text-graphite">{entry.data.license}</span>
+            <span class="text-graphite">{entry.data.deviceClass}</span>
+          </div>
+
+          <h1 class="font-display text-4xl sm:text-6xl font-semibold tracking-[-0.04em] text-ink leading-[0.98]">
+            {entry.data.title}
+          </h1>
+
+          <p class="font-mono text-xs text-graphite">
+            {entry.data.deviceType} · Validated in {entry.data.simulator.join(', ')}
+          </p>
+        </div>
+
+        <div class="lg:col-span-3 flex flex-wrap lg:flex-col lg:items-end gap-3 font-mono text-xs">
+          <a
+            href={entry.data.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="link-sweep text-ink hover:text-vermilion font-medium"
+          >
+            GitHub Repository ↗
+          </a>
+          <button
+            type="button"
+            data-copy-model-bib={entry.data.bibtex}
+            class="link-sweep text-graphite hover:text-vermilion cursor-pointer"
+          >
+            Copy BibTeX
+          </button>
+          <a
+            href={`/research/${entry.data.researchArea}`}
+            class="link-sweep text-graphite hover:text-ink"
+          >
+            Research Monograph →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two-Column Specimen Sheet -->
+  <section>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-12">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <!-- Sticky Left Index & Nominal Bias Points -->
+        <aside class="lg:col-span-3 lg:sticky lg:top-24 space-y-8">
+          <div class="border-l border-rule pl-4 space-y-2.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-graphite">
+              Sections
+            </p>
+            <ul class="space-y-2 text-sm">
+              <li><a href="#characteristic" class="text-graphite hover:text-vermilion">01 / I–V Response</a></li>
+              <li><a href="#equations" class="text-graphite hover:text-vermilion">02 / Governing Physics</a></li>
+              <li><a href="#parameters" class="text-graphite hover:text-vermilion">03 / Parameter Table</a></li>
+              <li><a href="#implementation" class="text-graphite hover:text-vermilion">04 / Reference Deck</a></li>
+              <li><a href="#citation" class="text-graphite hover:text-vermilion">05 / Citation</a></li>
+            </ul>
+          </div>
+
+          <dl class="border-l border-rule pl-4 space-y-2.5 font-mono text-xs">
+            <dt class="text-[11px] uppercase tracking-wider text-graphite">Nominal Operating Point</dt>
+            <div class="flex justify-between">
+              <span class="text-graphite">V_set</span>
+              <span class="text-ink tabular-nums">+{entry.data.ivPreset.vSet.toFixed(2)} V</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-graphite">V_reset</span>
+              <span class="text-ink tabular-nums">{entry.data.ivPreset.vReset.toFixed(2)} V</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-graphite">Window</span>
+              <span class="text-ink tabular-nums">{entry.data.ivPreset.rRatio}:1</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-graphite">Parameters</span>
+              <span class="text-ink tabular-nums">{entry.data.parameters.length}</span>
+            </div>
+          </dl>
+        </aside>
+
+        <!-- Right Datasheet Body -->
+        <div class="lg:col-span-9 space-y-16 min-w-0">
+          <div id="characteristic" class="space-y-4">
+            <p class="text-base text-ink/85 leading-relaxed max-w-2xl">
+              {entry.data.summary}
+            </p>
+            <IVCurvePlot
+              title={entry.data.ivPreset.label}
+              caption={`Fig. 1 — ${entry.data.modelId} Reference Pinched Hysteresis Sweep`}
+              initialVSweep={entry.data.ivPreset.vSweep}
+              initialRRatio={entry.data.ivPreset.rRatio}
+              vSet={entry.data.ivPreset.vSet}
+              vReset={entry.data.ivPreset.vReset}
+            />
+          </div>
+
+          <div id="equations" class="pt-10 border-t border-rule">
+            <div class="prose prose-matis">
+              <Content />
+            </div>
+          </div>
+
+          <!-- Parameter Card -->
+          <div id="parameters" class="pt-10 border-t border-rule space-y-6">
+            <div class="flex items-baseline justify-between">
+              <h2 class="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
+                Parameter Table
+              </h2>
+              <span class="font-mono text-xs text-graphite tabular-nums">
+                {entry.data.parameters.length} PARAMETERS
+              </span>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-ink/30 font-mono text-[11px] uppercase tracking-wider text-graphite">
+                    <th class="py-3 pr-4 font-medium">Symbol</th>
+                    <th class="py-3 px-4 font-medium">Name</th>
+                    <th class="py-3 px-4 font-medium">Default</th>
+                    <th class="py-3 px-4 font-medium">Units</th>
+                    <th class="py-3 pl-4 font-medium">Physical Meaning</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-rule text-sm">
+                  {
+                    entry.data.parameters.map((param) => (
+                      <tr class="hover:bg-surface/40 transition-colors">
+                        <td class="py-3.5 pr-4 text-ink whitespace-nowrap">
+                          <span set:html={renderSymbol(param.symbol)} />
+                        </td>
+                        <td class="py-3.5 px-4 font-mono text-xs text-vermilion whitespace-nowrap">
+                          {param.name}
+                        </td>
+                        <td class="py-3.5 px-4 font-mono text-xs text-ink font-medium tabular-nums whitespace-nowrap">
+                          {param.defaultValue}
+                        </td>
+                        <td class="py-3.5 px-4 font-mono text-xs text-graphite whitespace-nowrap">
+                          {param.units}
+                        </td>
+                        <td class="py-3.5 pl-4 text-xs text-graphite">
+                          {param.description}
+                        </td>
+                      </tr>
+                    ))
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Code Deck -->
+          <div id="implementation" class="pt-10 border-t border-rule space-y-5" data-code-tabs>
+            <div class="flex flex-wrap items-baseline justify-between gap-4">
+              <h2 class="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
+                Reference Source &amp; Netlists
+              </h2>
+
+              <div class="flex flex-wrap items-center gap-5 font-mono text-xs">
+                {
+                  entry.data.codeSnippets.map((snippet, idx) => (
+                    <button
+                      type="button"
+                      data-tab-btn={idx}
+                      class:list={[
+                        'py-1 border-b transition-colors cursor-pointer',
+                        idx === 0
+                          ? 'border-vermilion text-ink font-medium'
+                          : 'border-transparent text-graphite hover:text-ink',
+                      ]}
+                    >
+                      {snippet.label}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+
+            {
+              entry.data.codeSnippets.map((snippet, idx) => (
+                <div data-tab-panel={idx} class={idx === 0 ? 'block' : 'hidden'}>
+                  <div class="flex items-center justify-between py-2 font-mono text-xs text-graphite">
+                    <span>{snippet.filename}</span>
+                    <button
+                      type="button"
+                      data-copy-code={snippet.code}
+                      class="link-sweep text-ink hover:text-vermilion cursor-pointer"
+                    >
+                      Copy Code
+                    </button>
+                  </div>
+                  <Code
+                    code={snippet.code.trimEnd()}
+                    lang={mapShikiLang(snippet.language)}
+                    themes={{ light: 'github-light', dark: 'github-dark' }}
+                    defaultColor={false}
+                  />
+                </div>
+              ))
+            }
+          </div>
+
+          <!-- Citation -->
+          <div id="citation" class="pt-10 border-t border-rule space-y-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
+                Citation
+              </h2>
+              <button
+                type="button"
+                data-copy-model-bib={entry.data.bibtex}
+                class="link-sweep font-mono text-xs text-ink hover:text-vermilion cursor-pointer"
+              >
+                Copy BibTeX
+              </button>
+            </div>
+            <pre class="border-t border-b border-rule py-4 font-mono text-xs text-ink overflow-x-auto leading-relaxed">{entry.data.bibtex.trim()}</pre>
+            {
+              relatedPubs.map((pub) => (
+                <p class="text-xs text-graphite">
+                  Primary paper: <span class="text-ink">{pub.data.title}</span> ({pub.data.year}) —{' '}
+                  {pub.data.doi && (
+                    <a
+                      href={`https://doi.org/${pub.data.doi}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-vermilion hover:underline font-mono"
+                    >
+                      DOI: {pub.data.doi} ↗
+                    </a>
+                  )}
+                </p>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  function initModelDatasheet() {
+    document.querySelectorAll<HTMLElement>('[data-code-tabs]').forEach((container) => {
+      const btns = container.querySelectorAll<HTMLButtonElement>('[data-tab-btn]');
+      const panels = container.querySelectorAll<HTMLElement>('[data-tab-panel]');
+
+      btns.forEach((btn) => {
+        if (btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', () => {
+          const targetIdx = btn.dataset.tabBtn;
+          btns.forEach((b) => {
+            const active = b.dataset.tabBtn === targetIdx;
+            b.classList.toggle('border-vermilion', active);
+            b.classList.toggle('text-ink', active);
+            b.classList.toggle('font-medium', active);
+            b.classList.toggle('border-transparent', !active);
+            b.classList.toggle('text-graphite', !active);
+          });
+          panels.forEach((p) => {
+            p.classList.toggle('hidden', p.dataset.tabPanel !== targetIdx);
+          });
+        });
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-copy-code], [data-copy-model-bib]').forEach((btn) => {
+      if (btn.dataset.bound === '1') return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copyCode || btn.dataset.copyModelBib || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => {
+            btn.textContent = prev;
+          }, 1500);
+        } catch {}
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initModelDatasheet);
+  initModelDatasheet();
+</script>

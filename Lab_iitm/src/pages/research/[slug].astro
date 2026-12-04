@@ -1,0 +1,177 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ResearchDiagram from '../../components/ResearchDiagram.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('research');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+
+const [allModels, allPubs] = await Promise.all([
+  getCollection('models'),
+  getCollection('publications'),
+]);
+
+const relatedModels = allModels.filter(
+  (m) =>
+    entry.data.relatedModels.includes(m.id) ||
+    m.data.researchArea === entry.id
+);
+
+const relatedPubs = allPubs
+  .filter((p) => p.data.researchArea === entry.id)
+  .sort((a, b) => b.data.year - a.data.year);
+
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<BaseLayout title={`${entry.data.code} · ${entry.data.title} — MATIS Lab`}>
+  <section class="border-b border-rule">
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 pt-10 pb-12">
+      <nav aria-label="Breadcrumb" class="font-mono text-xs text-graphite mb-6">
+        <a href="/" class="hover:text-vermilion">Home</a>
+        <span class="mx-2">/</span>
+        <a href="/research" class="hover:text-vermilion">Research</a>
+        <span class="mx-2">/</span>
+        <span class="text-ink">{entry.data.code}</span>
+      </nav>
+
+      <div class="space-y-4 max-w-4xl">
+        <div class="font-mono text-xs text-vermilion uppercase tracking-wider">
+          {entry.data.code} · {entry.data.status}
+        </div>
+        <h1 class="font-display text-4xl sm:text-6xl font-semibold tracking-[-0.04em] text-ink leading-[0.98]">
+          {entry.data.title}
+        </h1>
+        <p class="text-lg text-graphite leading-relaxed max-w-2xl">
+          {entry.data.subtitle}
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="max-w-[1380px] mx-auto px-5 sm:px-10 py-12">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <!-- Sticky Minimal Tufte Sidebar -->
+        <aside class="lg:col-span-3 lg:sticky lg:top-24 space-y-8 order-2 lg:order-1">
+          <div class="border-l border-rule pl-4 space-y-3">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-graphite">
+              Contents
+            </p>
+            <ul class="space-y-2 text-sm">
+              {
+                tocHeadings.map((h) => (
+                  <li class={h.depth === 3 ? 'pl-3 text-xs' : ''}>
+                    <a
+                      href={`#${h.slug}`}
+                      class="text-graphite hover:text-vermilion transition-colors leading-snug block"
+                    >
+                      {h.text}
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+
+          <div class="border-l border-rule pl-4 space-y-2">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-graphite">
+              Focus
+            </p>
+            <p class="font-mono text-xs text-ink leading-relaxed">
+              {entry.data.tags.join(' · ')}
+            </p>
+          </div>
+        </aside>
+
+        <!-- Main Monograph Content -->
+        <div class="lg:col-span-9 min-w-0 order-1 lg:order-2">
+          <ResearchDiagram
+            type={entry.data.diagramType}
+            caption={entry.data.figureCaption}
+          />
+
+          <article class="prose prose-matis">
+            <Content />
+          </article>
+
+          {
+            relatedModels.length > 0 && (
+              <div class="mt-14 pt-8 border-t border-rule space-y-4">
+                <p class="font-mono text-xs uppercase tracking-wider text-graphite">
+                  Associated Compact Models
+                </p>
+                <div class="divide-y divide-rule border-t border-b border-rule">
+                  {relatedModels.map((model) => (
+                    <a
+                      href={`/models/${model.id}`}
+                      class="group py-4 flex items-baseline justify-between gap-4"
+                    >
+                      <div>
+                        <span class="font-mono text-xs text-vermilion mr-3">
+                          {model.data.modelId}
+                        </span>
+                        <span class="font-display text-xl font-medium text-ink group-hover:text-vermilion transition-colors">
+                          {model.data.title}
+                        </span>
+                        <span class="block font-mono text-xs text-graphite mt-1">
+                          {model.data.simulator.join(' · ')} · {model.data.version}
+                        </span>
+                      </div>
+                      <span class="font-mono text-xs text-graphite group-hover:text-vermilion">
+                        Datasheet →
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )
+          }
+
+          {
+            relatedPubs.length > 0 && (
+              <div class="mt-12 pt-8 border-t border-rule space-y-4">
+                <p class="font-mono text-xs uppercase tracking-wider text-graphite">
+                  Domain Publications
+                </p>
+                <ul class="divide-y divide-rule border-t border-b border-rule">
+                  {relatedPubs.map((pub) => (
+                    <li class="py-4 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+                      <div>
+                        <span class="font-mono text-xs text-vermilion mr-2 tabular-nums">
+                          {pub.data.year}
+                        </span>
+                        <span class="text-sm font-medium text-ink">{pub.data.title}</span>
+                        <p class="text-xs text-graphite mt-1">
+                          {pub.data.authors.join(', ')} · {pub.data.venue}
+                        </p>
+                      </div>
+                      {pub.data.doi && (
+                        <a
+                          href={`https://doi.org/${pub.data.doi}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="link-sweep font-mono text-xs text-ink hover:text-vermilion shrink-0"
+                        >
+                          DOI ↗
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

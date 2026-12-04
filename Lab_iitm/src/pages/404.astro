@@ -1,0 +1,28 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="404 · Not Found — MATIS Lab">
+  <section class="max-w-[1380px] mx-auto px-5 sm:px-10 py-28">
+    <div class="max-w-xl space-y-6">
+      <p class="font-mono text-xs text-vermilion uppercase tracking-wider">
+        404 · Document Not Found
+      </p>
+      <h1 class="font-display text-5xl sm:text-6xl font-semibold tracking-[-0.04em] text-ink">
+        Record missing.
+      </h1>
+      <p class="text-base text-graphite leading-relaxed">
+        The requested datasheet, monograph, or guide does not exist in this
+        revision of the MATIS technical archive.
+      </p>
+      <div class="flex flex-wrap gap-6 pt-2 font-mono text-xs">
+        <a href="/" class="link-sweep text-ink hover:text-vermilion">
+          ← Return Home
+        </a>
+        <a href="/models" class="link-sweep text-graphite hover:text-ink">
+          Compact Models →
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

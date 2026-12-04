@@ -1,0 +1,112 @@
+---
+modelId: "MATIS-M03"
+title: "Monolayer MoS2 Dual-Gate Surface-Potential FET"
+deviceType: "Dual-Gate Monolayer MoS2 / HfO2 Transistor"
+deviceClass: "2D Material"
+simulator: ["Verilog-A", "Keysight ADS"]
+version: "v0.9"
+license: "BSD-3-Clause"
+repoUrl: "https://github.com/walislab/matis-m03-mos2-fet"
+researchArea: "2d-nanoelectronics"
+summary: "Charge-conservative surface-potential compact model for monolayer MoS2 FETs capturing quantum capacitance, interface trap density, and Schottky source/drain contacts."
+featured: false
+ivPreset:
+  vSweep: 1.5
+  rRatio: 25
+  vSet: 0.85
+  vReset: -0.75
+  label: "MATIS-M03 · Trap-Induced Gate Hysteresis Reference"
+parameters:
+  - symbol: "m^*"
+    name: "m_eff"
+    defaultValue: "0.54"
+    units: "m0"
+    description: "Conduction-band effective mass in K-valley"
+  - symbol: "E_{\\text{g}}"
+    name: "Eg"
+    defaultValue: "1.82"
+    units: "eV"
+    description: "Monolayer MoS2 electronic bandgap"
+  - symbol: "D_{\\text{it}}"
+    name: "Dit"
+    defaultValue: "3.2e12"
+    units: "cm^-2 eV^-1"
+    description: "Mid-gap oxide/TMD interface trap density"
+  - symbol: "\\mu_0"
+    name: "mu0"
+    defaultValue: "48.0"
+    units: "cm^2/(V·s)"
+    description: "Low-field phonon-limited electron mobility"
+  - symbol: "\\Phi_B"
+    name: "phi_sb"
+    defaultValue: "0.14"
+    units: "eV"
+    description: "Effective Schottky barrier height at Bi/Au contact"
+  - symbol: "C_{\\text{ox}}"
+    name: "Cox"
+    defaultValue: "1.72e-2"
+    units: "F/m^2"
+    description: "Top gate HfO2 capacitance per unit area"
+codeSnippets:
+  - language: "verilog"
+    label: "Verilog-A"
+    filename: "matis_m03_mos2.va"
+    code: |
+      `include "disciplines.vams"
+      `include "constants.vams"
+
+      module matis_m03_mos2(d, g, s, bg);
+        inout d, g, s, bg;
+        electrical d, g, s, bg;
+
+        parameter real W     = 1.0e-6;
+        parameter real L     = 50.0e-9;
+        parameter real Cox   = 1.72e-2;
+        parameter real mu0   = 4.8e-3;    // 48 cm^2/Vs in SI
+        parameter real Vth0  = 0.32;
+        parameter real Vsat  = 4.2e4;
+
+        real vgs, vds, vov, ids, leff;
+
+        analog begin
+          vgs = V(g, s);
+          vds = V(d, s);
+          vov = 0.04 * ln(1.0 + exp((vgs - Vth0) / 0.04));
+          leff = L * (1.0 + (mu0 * abs(vds)) / (L * Vsat));
+          ids = (W / leff) * mu0 * Cox * (vov * vds - 0.5 * min(abs(vds), vov) * vds);
+          I(d, s) <+ ids;
+        end
+      endmodule
+  - language: "spice"
+    label: "ADS Netlist"
+    filename: "ads_mos2_ringosc.net"
+    code: |
+      ; Keysight ADS Harmonically Balanced 5-Stage MoS2 Ring Oscillator
+      #load "veriloga", "matis_m03_mos2.va"
+      parameters VDD=1.2
+      Vdd  vdd  0  Vdc=VDD
+      Xinv1 n2 n1 vdd 0 mos2_cmos_inv W_n=1um W_p=1.8um
+      .HB Freq[1]=1.2GHz Order[1]=7
+bibtex: |
+  @article{matis2026mos2,
+    title   = {Surface-Potential Compact Model for Dual-Gate MoS2 Transistors Including Interface Traps},
+    author  = {Krishnan, V. and Iyer, P.},
+    journal = {IEEE Journal of the Electron Devices Society},
+    year    = {2026},
+    volume  = {14},
+    pages   = {210--218},
+    doi     = {10.1109/JEDS.2026.002104}
+  }
+---
+
+## Model Overview & Quantum Capacitance Limit
+
+In atomically thin $\text{MoS}_2$ channels, finite 2D density of states $D_{2D} = \frac{g_s g_v m^*}{2\pi \hbar^2}$ introduces a **quantum capacitance** $C_q(\psi_s)$ comparable to the high-$\kappa$ gate oxide capacitance $C_{\text{ox}}$. `MATIS-M03` solves the implicit surface-potential balance analytically using Householder's third-order method without internal convergence iterations.
+
+## Governing Equations
+
+$$
+I_{ds} = \mu_{\text{eff}} \frac{W}{L} \int_{\psi_{s,0}}^{\psi_{s,L}} \left[-Q_{ch}(\psi_s) + k_B T \frac{dQ_{ch}}{d\psi_s}\right] d\psi_s
+$$
+
+where $\mu_{\text{eff}}$ degrades smoothly under transverse gate field and high-field velocity saturation $v_{\text{sat}} = 4.2 \times 10^4\,\text{m/s}$.

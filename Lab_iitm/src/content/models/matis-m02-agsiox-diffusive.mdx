@@ -1,0 +1,143 @@
+---
+modelId: "MATIS-M02"
+title: "Ag/SiOx Diffusive Threshold Memristor"
+deviceType: "Pt / SiOx:Ag / Pt Volatile Threshold Switch"
+deviceClass: "Diffusive Memristor"
+simulator: ["Verilog-A", "NGSPICE", "Python"]
+version: "v1.1"
+license: "BSD-3-Clause"
+repoUrl: "https://github.com/walislab/matis-m02-diffusive"
+researchArea: "diffusive-synapses"
+summary: "Volatile electrochemical metallization compact model incorporating Ag nanocluster drift, Gibbs–Thomson spontaneous relaxation, and leaky integrate-and-fire neuron readiness."
+featured: true
+ivPreset:
+  vSweep: 1.4
+  rRatio: 90
+  vSet: 0.72
+  vReset: -0.68
+  label: "MATIS-M02 · Pt/SiOx:Ag Volatile Threshold Characteristic"
+parameters:
+  - symbol: "w_0"
+    name: "w_init"
+    defaultValue: "0.02"
+    units: "1"
+    description: "Initial normalized Ag bridge state"
+  - symbol: "R_{\\text{on}}"
+    name: "Ron"
+    defaultValue: "850"
+    units: "Ω"
+    description: "On-state Ag filament resistance"
+  - symbol: "R_{\\text{off}}"
+    name: "Roff"
+    defaultValue: "1.2e8"
+    units: "Ω"
+    description: "Off-state dielectric leakage resistance"
+  - symbol: "\\mu_{\\text{Ag}}"
+    name: "mu_ag"
+    defaultValue: "4.2e-10"
+    units: "m^2/(V·s)"
+    description: "Effective Ag+ ionic mobility"
+  - symbol: "\\tau_{\\text{rel}}"
+    name: "tau_relax"
+    defaultValue: "3.5e-4"
+    units: "s"
+    description: "Zero-bias Ostwald ripening decay constant"
+  - symbol: "V_{\\text{th}}"
+    name: "Vth"
+    defaultValue: "0.68"
+    units: "V"
+    description: "Forward threshold switching voltage"
+  - symbol: "d_{\\text{ox}}"
+    name: "dox"
+    defaultValue: "12.0"
+    units: "nm"
+    description: "Active SiOx dielectric thickness"
+codeSnippets:
+  - language: "verilog"
+    label: "Verilog-A"
+    filename: "matis_m02_diffusive.va"
+    code: |
+      `include "disciplines.vams"
+      `include "constants.vams"
+
+      module matis_m02_diffusive(p, n);
+        inout p, n;
+        electrical p, n, w_state;
+
+        parameter real Ron       = 850.0;
+        parameter real Roff      = 1.2e8;
+        parameter real Vth       = 0.68;
+        parameter real tau_relax = 3.5e-4;
+        parameter real k_drift   = 4.5e4;
+
+        real v_pn, w, g_eff, dwdt;
+
+        analog begin
+          v_pn = V(p, n);
+          w    = min(max(V(w_state), 0.0), 1.0);
+
+          g_eff = w / Ron + (1.0 - w) / Roff;
+          I(p, n) <+ v_pn * g_eff;
+
+          // Bidirectional field-assisted bridge growth minus volatile relaxation
+          dwdt = k_drift * max(abs(v_pn) - Vth, 0.0) * (1.0 - w) - w / tau_relax;
+          I(w_state) <+ ddt(V(w_state)) - dwdt;
+        end
+      endmodule
+  - language: "python"
+    label: "Python ODE"
+    filename: "lif_neuron_sim.py"
+    code: |
+      import numpy as np
+
+      def step_diffusive_lif(v_in, dt=1e-6, Ron=850.0, Roff=1.2e8, tau=3.5e-4):
+          """Integrate-and-fire test using MATIS-M02 relaxation dynamics."""
+          w = 0.02
+          v_cap = 0.0
+          C_mem = 1.5e-9
+          R_in = 25e3
+          trace = []
+          for v in v_in:
+              g_mem = w / Ron + (1.0 - w) / Roff
+              i_mem = v_cap * g_mem
+              dv_cap = ((v - v_cap) / R_in - i_mem) / C_mem
+              v_cap += dv_cap * dt
+              dw = (4.5e4 * max(abs(v_cap) - 0.68, 0.0) * (1.0 - w) - w / tau)
+              w = np.clip(w + dw * dt, 0.0, 1.0)
+              trace.append((v_cap, i_mem, w))
+          return np.array(trace)
+bibtex: |
+  @inproceedings{matis2025diffusive,
+    title     = {Compact Modeling of Ag/SiOx Diffusive Memristors for Sub-pJ Spiking Neurons},
+    author    = {Menon, D. and Raghavan, A. and Iyer, P.},
+    booktitle = {IEEE International Electron Devices Meeting (IEDM)},
+    year      = {2025},
+    pages     = {14.3.1--14.3.4},
+    doi       = {10.1109/IEDM.2025.00143}
+  }
+---
+
+## Model Overview & Volatility Mechanism
+
+`MATIS-M02` represents a volatile $\text{Pt}/\text{SiO}_x:\text{Ag}/\text{Pt}$ threshold-switching device engineered for 1S1R crossbar selectors and bio-plausible leaky integrate-and-fire (LIF) neurons. Once applied bias drops below the hold threshold, interfacial tension drives silver nanoclusters to coalesce back into disconnected droplets with characteristic decay $\tau_{\text{rel}}$.
+
+## Governing Equations
+
+### 1. Parallel Conductance Interpolation
+
+Total device current interpolates linearly across the normalized metallic bridge fraction $w(t) \in [0, 1]$:
+
+$$
+I(t) = V(t)\left[\frac{w(t)}{R_{\text{on}}} + \frac{1 - w(t)}{R_{\text{off}}}\right]
+$$
+
+### 2. Field-Assisted Growth & Spontaneous Relaxation
+
+$$
+\frac{dw}{dt} = \kappa_{\text{drift}} \max\!\left(|V| - V_{\text{th}},\, 0\right)(1 - w) - \frac{w}{\tau_{\text{rel}}} \exp\!\left(\frac{\Delta T}{T_{\text{scale}}}\right)
+$$
+
+## Verification Benchmark
+
+- Tested against $5\,\text{kHz}$ triangular waveforms and $256 \times 256$ selector crossbar transient simulations in NGSPICE.
+- Includes a companion Python ODE solver (`lif_neuron_sim.py`) for rapid hyperparameter sweeps prior to SPICE netlist export.
