@@ -1,4 +1,4 @@
-name: Deploy MATIS Site to GitHub Pages
+name: Deploy MATIS Lab Site to GitHub Pages
 
 on:
   push:
@@ -10,17 +10,23 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      PUBLIC_ALLOW_PLACEHOLDERS: "false"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install, build, and upload Astro site
+      - name: Build Astro static site
         uses: withastro/action@v5
         with:
-          path: ./Lab_iitm
+          path: .
 
   deploy:
     needs: build
