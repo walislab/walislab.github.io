@@ -1,6 +1,7 @@
 import {
-  AmbientLight,
+  DirectionalLight,
   GridHelper,
+  HemisphereLight,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
@@ -55,7 +56,10 @@ export function mountSceneFoundation(
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 1500);
 
-  scene.add(new AmbientLight(0xffffff, 1));
+  const hemi = new HemisphereLight(0xffffff, 0x333844, 0.95);
+  const keyLight = new DirectionalLight(0xffffff, 1.35);
+  keyLight.position.set(8, 16, 12);
+  scene.add(hemi, keyLight);
 
   let tokens = readThemeTokens();
   let grid = new GridHelper(140, 56, tokens.major, tokens.minor);
@@ -98,10 +102,21 @@ export function mountSceneFoundation(
     scene.add(grid);
   });
 
-  // Scroll damping: visual += (target - visual) * (1 - exp(-dt * 5.7))
+  // Scroll damping & subtle mouse-parallax
   let targetProgress = 0;
   let visualProgress = 0;
+  let targetMouseX = 0;
+  let targetMouseY = 0;
+  let mouseX = 0;
+  let mouseY = 0;
   let lastTime = performance.now();
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    targetMouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    targetMouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  };
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
 
   const debugEl = document.getElementById('matis-debug');
   const scaleEl = document.querySelector('[data-scale-bar]');
@@ -153,6 +168,8 @@ export function mountSceneFoundation(
     lastTime = now;
 
     visualProgress += (targetProgress - visualProgress) * (1 - Math.exp(-dt * 5.7));
+    mouseX += (targetMouseX - mouseX) * (1 - Math.exp(-dt * 4.5));
+    mouseY += (targetMouseY - mouseY) * (1 - Math.exp(-dt * 4.5));
 
     // Act II: 0.00 -> 0.40 (smooth pan across 3 device stacks: -10 -> -5 -> 0)
     const pAct2 = Math.min(1, visualProgress / 0.40);
@@ -171,13 +188,18 @@ export function mountSceneFoundation(
       lookX = lerp(act2.chapterX[1], act2.chapterX[2], smoothstep(0.55, 0.9, pAct2));
     }
 
-    // Exponential pullback zoom once we pass Act II into Acts III & IV
+    // Exponential pullback zoom + subtle mouse-parallax tilt
     const pullbackT = smoothstep(0.32, 1.0, visualProgress);
     const camZ = 4.6 * Math.exp(pullbackT * 3.15); // 4.6 -> ~107
     const camY = 1.6 * Math.exp(pullbackT * 3.05); // 1.6 -> ~34
     const camX = lookX - 0.8 * (1 - pullbackT);
 
-    camera.position.set(camX, camY, camZ);
+    const parallaxScale = 1 + pullbackT * 3.5;
+    camera.position.set(
+      camX + mouseX * 0.45 * parallaxScale,
+      camY - mouseY * 0.25 * parallaxScale,
+      camZ
+    );
     camera.lookAt(lookX, 0, 0);
 
     // Update all rigs continuously (never toggle .visible)
@@ -223,6 +245,7 @@ export function mountSceneFoundation(
       observer.disconnect();
       window.removeEventListener('resize', updateSize);
       window.removeEventListener('scroll', updateScrollTarget);
+      window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('matis:scope-scrub', onScrub, true);
       unsubTokens();
       grid.dispose();
