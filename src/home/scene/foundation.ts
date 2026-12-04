@@ -95,16 +95,17 @@ export function mountSceneFoundation(
   composer.addPass(bloomPass);
   composer.addPass(outputPass);
 
-  // Spline across Act II (4 devices) -> Act III (21x7 Crossbar) -> Act IV (4-Probe -> Moorfield Sputter -> Moorfield E-Beam)
+  // Spline across Act II (4 devices on chuck) -> Act III (21x7 Crossbar) -> Act IV (4-Probe -> Sputter -> E-Beam -> CVD)
   const camSpline = new CatmullRomCurve3([
-    new Vector3(-15.6, 1.8, 5.2), // 0.00: HfOx RRAM
-    new Vector3(-10.6, 1.8, 5.2), // 0.14: FeCAP
-    new Vector3(-5.6, 1.9, 5.2),  // 0.28: MoS2
-    new Vector3(-0.6, 2.0, 5.2),  // 0.42: Diffusive Memristor
-    new Vector3(-0.4, 7.2, 18.0), // 0.57: 21x7 Crossbar (MATIS)
-    new Vector3(0.0, 28.0, 74.0), // 0.72: 4-Probe Station
-    new Vector3(180, 26.0, 78.0), // 0.86: Moorfield Sputtering
-    new Vector3(360, 26.0, 78.0), // 1.00: Moorfield E-Beam Evaporator
+    new Vector3(-15.5, 2.2, 6.2), // 0.00: HfOx RRAM
+    new Vector3(-10.5, 2.2, 6.2), // 0.14: FeCAP
+    new Vector3(-5.5, 2.2, 6.2),  // 0.28: MoS2
+    new Vector3(-0.5, 2.2, 6.2),  // 0.42: Diffusive Memristor
+    new Vector3(-0.4, 7.6, 18.5), // 0.55: 21x7 Crossbar (MATIS)
+    new Vector3(0.0, 28.0, 74.0), // 0.68: 4-Probe Station
+    new Vector3(180, 26.0, 78.0), // 0.79: Moorfield Sputtering
+    new Vector3(360, 26.0, 78.0), // 0.90: Moorfield E-Beam Evaporator
+    new Vector3(540, 24.0, 78.0), // 1.00: CVD 3-Zone Tube Furnace
   ]);
 
   const lookSpline = new CatmullRomCurve3([
@@ -116,6 +117,7 @@ export function mountSceneFoundation(
     new Vector3(0, -0.5, 0),
     new Vector3(180, 2.0, 0),
     new Vector3(360, 2.0, 0),
+    new Vector3(540, 0.5, 0),
   ]);
 
   const snn = new CrossbarSNN();
@@ -222,9 +224,9 @@ export function mountSceneFoundation(
       window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
     }
 
-    if (p >= 0.68) {
-      const pAct4 = (p - 0.68) / 0.32;
-      const toolIdx = Math.min(2, Math.floor(pAct4 * 3));
+    if (p >= 0.66) {
+      const pAct4 = (p - 0.66) / 0.34;
+      const toolIdx = Math.min(3, Math.floor(pAct4 * 4));
       if (toolIdx !== activeTool) {
         activeTool = toolIdx;
         window.dispatchEvent(new CustomEvent('matis:act4-tool', { detail: { index: toolIdx } }));

@@ -25,7 +25,7 @@ import type { ThemeTokens } from '../tokens';
 
 export interface Act4BenchRig {
   group: Group;
-  toolX: [number, number, number];
+  toolX: [number, number, number, number];
   update: (act4Progress: number, timeSec: number) => void;
   setTheme: (tokens: ThemeTokens) => void;
   dispose: () => void;
@@ -36,10 +36,11 @@ export interface Act4BenchRig {
  *  x =  0 -> 4-Probe Station on iridescent 100mm Silicon Wafer
  *  x = 24 -> Moorfield Sputtering System (cutaway bell jar + glowing Ar+ plasma ring + sputter flux)
  *  x = 48 -> Moorfield E-Beam Evaporator (cutaway chamber + 270 deg e-beam arc + vapor cone + dome)
+ *  x = 72 -> CVD 3-Zone Tube Furnace (quartz process tube + glowing heater coils + precursor gas flow)
  */
 export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
   const group = new Group();
-  const toolX: [number, number, number] = [0, 24, 48];
+  const toolX: [number, number, number, number] = [0, 24, 48, 72];
   const geos: BufferGeometry[] = [];
   const mats: Array<MeshStandardMaterial | MeshPhysicalMaterial | LineBasicMaterial> = [];
 
@@ -226,6 +227,40 @@ export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
   ebeamGroup.add(eBase, eChamber, eLines, eHearth, eDome, eArc, vaporCone);
   group.add(ebeamGroup);
 
+  // =========================================================================
+  // 3. x = 72: CVD 3-Zone Tube Furnace (Quartz Tube + Heater Coils + Gas Flow)
+  // =========================================================================
+  const cvdGroup = new Group();
+  cvdGroup.position.x = toolX[3];
+
+  const quartzGeo = new CylinderGeometry(2.1, 2.1, 13.0, 32, 1, true);
+  quartzGeo.rotateZ(Math.PI / 2);
+  const quartzEdges = new EdgesGeometry(quartzGeo);
+  const coilGeo = new TorusGeometry(2.55, 0.16, 10, 32);
+  coilGeo.rotateY(Math.PI / 2);
+  const boatGeo = new BoxGeometry(4.2, 0.3, 1.8);
+  const cvdStandGeo = new BoxGeometry(10.5, 1.4, 5.5);
+  geos.push(quartzGeo, quartzEdges, coilGeo, boatGeo, cvdStandGeo);
+
+  const cvdStand = new Mesh(cvdStandGeo, siliconMat);
+  cvdStand.position.y = -3.2;
+  const quartzTube = new Mesh(quartzGeo, glassMat);
+  const quartzLines = new LineSegments(quartzEdges, edgeMat);
+  const waferBoat = new Mesh(boatGeo, waferMat);
+  waferBoat.position.y = -0.7;
+  cvdGroup.add(cvdStand, quartzTube, quartzLines, waferBoat);
+
+  for (let z = -4.2; z <= 4.2; z += 1.4) {
+    const coil = new Mesh(coilGeo, accEmissiveMat);
+    coil.position.x = z;
+    cvdGroup.add(coil);
+  }
+
+  const gasCount = 28;
+  const gasParticles = new InstancedMesh(atomGeo, accEmissiveMat, gasCount);
+  cvdGroup.add(gasParticles);
+  group.add(cvdGroup);
+
   const dummy = new Matrix4();
 
   return {
@@ -250,6 +285,16 @@ export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
 
       // Animate Moorfield E-Beam planetary dome
       eDome.rotation.y = -timeSec * 0.5;
+
+      // Animate CVD precursor gas flow along quartz tube
+      for (let i = 0; i < gasCount; i++) {
+        const flow = ((timeSec * 0.9 + i / gasCount) % 1) * 12.0 - 6.0;
+        const y = Math.sin(i * 3.7 + timeSec * 2) * 1.1;
+        const z = Math.cos(i * 2.3 + timeSec * 2) * 1.1;
+        dummy.makeTranslation(flow, y, z);
+        gasParticles.setMatrixAt(i, dummy);
+      }
+      gasParticles.instanceMatrix.needsUpdate = true;
     },
     setTheme(t: ThemeTokens) {
       siliconMat.color.set(t.surface);

@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Rail from '../components/Rail.astro';
-import Scope from '../components/Scope.astro';
 ---
 
 <BaseLayout
@@ -97,7 +96,6 @@ import Scope from '../components/Scope.astro';
               <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 MoS₂</button>
               <button type="button" class="btn-hairline ch-btn" data-ch-btn="3">04 Diffusive</button>
             </div>
-            <Scope />
             <div class="panel-actions">
               <a href="/models/hfox-rram-ref" class="btn-hairline" data-act2-link>Open Model →</a>
             </div>
@@ -232,6 +230,11 @@ import Scope from '../components/Scope.astro';
       tag: '04.3 / DEPOSITION',
       title: 'Moorfield E-Beam Evaporator',
       desc: 'High-purity electron-beam evaporation for contact pads, active Ag/Cu electrodes, and gates.',
+    },
+    {
+      tag: '04.4 / DEPOSITION',
+      title: 'CVD 3-Zone Tube Furnace',
+      desc: 'Chemical vapor deposition for 2D TMD monolayers (MoS₂) and high-temperature dielectric annealing.',
     },
   ];
 

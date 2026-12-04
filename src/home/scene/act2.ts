@@ -117,6 +117,16 @@ export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
   const dummy = new Matrix4();
   const quat = new Quaternion();
 
+  // Shared wafer/chuck die platform beneath all 4 devices so they visibly sit on one chuck
+  const chuckGeo = new BoxGeometry(22.0, 0.28, 6.5);
+  const chuckEdges = new EdgesGeometry(chuckGeo);
+  geos.push(chuckGeo, chuckEdges);
+  const chuckMesh = new Mesh(chuckGeo, altMetalMat);
+  chuckMesh.position.set(-7.5, -0.78, 0);
+  const chuckLines = new LineSegments(chuckEdges, edgeMat);
+  chuckLines.position.set(-7.5, -0.78, 0);
+  group.add(chuckMesh, chuckLines);
+
   // --- 0. x = -15: HfOx RRAM Cross-Point (no filament initially; grows TE -> BE as you scroll) ---
   const rramGroup = new Group();
   rramGroup.position.x = chapterX[0];

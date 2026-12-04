@@ -165,49 +165,49 @@ export function mountOpeningCanvas(opts: {
       stretchT = 1;
     }
 
-    // Act 0 geometry: Top Electrode (top) & Bottom Electrode (bottom) with insulating gap
-    // During stretchT (0 -> 1), electrodes stretch horizontally & retract off-screen while filament rotates/settles horizontally under MATIS
-    const gapH = Math.min(260, h * 0.36);
-    const teY = h * 0.5 - gapH * 0.5 - stretchT * (h * 0.55);
-    const beY = h * 0.5 + gapH * 0.5 + stretchT * (h * 0.55);
-    const elecW = 140 + stretchT * w;
+    // Act 0 geometry: Horizontal Left Electrode (TE) & Right Electrode (BE) with insulating gap
+    // Dendritic filament grows left -> right; on SET electrodes stretch outward while filament settles under MATIS
+    const gapW = Math.min(460, w * 0.64);
+    const leftX = w * 0.5 - gapW * 0.5 - stretchT * (w * 0.55);
+    const rightX = w * 0.5 + gapW * 0.5 + stretchT * (w * 0.55);
+    const elecH = 110 + stretchT * 80;
 
     if (stretchT < 0.98) {
       ctx!.strokeStyle = tokens.ink;
       ctx!.fillStyle = tokens.surface;
       ctx!.globalAlpha = 1 - stretchT;
       ctx!.lineWidth = 1.5;
-      // Top Electrode
-      ctx!.fillRect(w * 0.5 - elecW * 0.5, teY - 22, elecW, 22);
-      ctx!.strokeRect(w * 0.5 - elecW * 0.5, teY - 22, elecW, 22);
-      // Bottom Electrode
-      ctx!.fillRect(w * 0.5 - elecW * 0.5, beY, elecW, 22);
-      ctx!.strokeRect(w * 0.5 - elecW * 0.5, beY, elecW, 22);
-      // Insulating dielectric box
+      // Left Electrode (TE)
+      ctx!.fillRect(leftX - 24, h * 0.5 - elecH * 0.5, 24, elecH);
+      ctx!.strokeRect(leftX - 24, h * 0.5 - elecH * 0.5, 24, elecH);
+      // Right Electrode (BE)
+      ctx!.fillRect(rightX, h * 0.5 - elecH * 0.5, 24, elecH);
+      ctx!.strokeRect(rightX, h * 0.5 - elecH * 0.5, 24, elecH);
+      // Insulating dielectric gap
       ctx!.strokeStyle = tokens.major;
-      ctx!.strokeRect(w * 0.5 - 70, teY, 140, gapH);
+      ctx!.strokeRect(w * 0.5 - gapW * 0.5, h * 0.5 - 55, gapW, 110);
       ctx!.globalAlpha = 1;
     }
 
-    // DBM cells: vertically (TE -> BE) in Act 0, rotating & stretching horizontally under MATIS in Act I
+    // DBM cells: horizontal left -> right (c.x in [-1, 1]) in Act 0, settling under MATIS in Act I
     const trunkCells: DbmCell[] = [];
     const dendriteCells: DbmCell[] = [];
-    const visibleCount = Math.floor(progress * cells.length);
+    const orderedCells = [...cells].sort((a, b) => a.x - b.x);
+    const visibleCount = Math.floor(progress * orderedCells.length);
     for (let i = 0; i < visibleCount; i++) {
-      const c = cells[i];
+      const c = orderedCells[i];
       if (c.order === 0) trunkCells.push(c);
       else dendriteCells.push(c);
     }
-    trunkCells.sort((a, b) => a.x - b.x);
 
     const mapPt = (c: DbmCell): [number, number] => {
-      // Vertical coord in Act 0 (TE top -> BE bottom)
-      const vx = w * 0.5 + c.y * 130;
-      const vy = h * 0.5 + c.x * (gapH * 0.48);
+      // Horizontal coord in Act 0 (left TE -> right BE)
+      const fx = w * 0.5 + c.x * (gapW * 0.49);
+      const fy = h * 0.5 + c.y * 110;
       // Horizontal coord in Act I (left to right under MATIS)
       const hx = targetLeft + ((c.x + 1) * 0.5) * targetWidth;
       const hy = targetY + c.y * 26;
-      return [vx + (hx - vx) * stretchT, vy + (hy - vy) * stretchT];
+      return [fx + (hx - fx) * stretchT, fy + (hy - fy) * stretchT];
     };
 
     // Draw side dendrites during Act 0, fading out during stretch
