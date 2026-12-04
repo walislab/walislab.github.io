@@ -1,0 +1,35 @@
+name: Provenance, Privacy, and Secret Guards
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  content-and-path-guards:
+    runs-on: ubuntu-latest
+    env:
+      PUBLIC_ALLOW_PLACEHOLDERS: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run content, provenance, and path blocklist guards
+        run: node scripts/check-content.mjs
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
