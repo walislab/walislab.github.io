@@ -172,6 +172,13 @@ select:focus-visible {
   border: 0;
 }
 
+@media (pointer: fine) {
+  .scope-canvas,
+  .pg-canvas {
+    cursor: crosshair;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

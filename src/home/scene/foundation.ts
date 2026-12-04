@@ -17,6 +17,22 @@ export interface SceneController {
   dispose: () => void;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/**
+ * One Continuous Pullback (Acts II -> III -> IV):
+ * No .visible hard cuts. All scales live nested in one world:
+ *  - Act II pans across 2D FET (-10) -> Diffusive (-5) -> RRAM (0)
+ *  - Act III pulls back exponentially around (0,0,0) revealing the 8x5 Crossbar
+ *  - Act IV continues pulling back to reveal the Wirebonded Die -> 100mm Wafer + Needles
+ */
 export function mountSceneFoundation(
   canvas: HTMLCanvasElement,
   sceneZone: HTMLElement,
@@ -37,23 +53,26 @@ export function mountSceneFoundation(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'T3' ? 2 : 1.5));
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 1000);
-  camera.position.set(0, 2.2, 6.5);
-  camera.lookAt(0, 0, 0);
+  const camera = new PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 1500);
 
   scene.add(new AmbientLight(0xffffff, 1));
 
   let tokens = readThemeTokens();
-  let grid = new GridHelper(32, 32, tokens.major, tokens.minor);
-  grid.position.y = -0.65;
+  let grid = new GridHelper(140, 56, tokens.major, tokens.minor);
+  grid.position.y = -0.7;
   scene.add(grid);
 
   const act2 = createAct2DeviceRig(tokens);
   const act3 = createAct3CrossbarRig(tokens);
   const act4 = createAct4BenchRig(tokens);
 
-  act3.group.visible = false;
-  act4.group.visible = false;
+  // Nested physical scale hierarchy around origin (0, 0, 0):
+  // RRAM cell at (0,0,0) sits inside Crossbar (scale 1.8), which sits inside Die/Wafer (scale 7.5)
+  act3.group.scale.setScalar(2.4);
+  act3.group.position.set(0, 0, 0);
+  act4.group.scale.setScalar(7.5);
+  act4.group.position.set(0, -0.5, 0);
+
   scene.add(act2.group, act3.group, act4.group);
 
   const snn = new CrossbarSNN();
@@ -74,8 +93,8 @@ export function mountSceneFoundation(
     act4.setTheme(t);
     scene.remove(grid);
     grid.dispose();
-    grid = new GridHelper(32, 32, t.major, t.minor);
-    grid.position.y = -0.65;
+    grid = new GridHelper(140, 56, t.major, t.minor);
+    grid.position.y = -0.7;
     scene.add(grid);
   });
 
@@ -135,44 +154,57 @@ export function mountSceneFoundation(
 
     visualProgress += (targetProgress - visualProgress) * (1 - Math.exp(-dt * 5.7));
 
-    const isAct2 = visualProgress < 0.40;
-    const isAct3 = visualProgress >= 0.40 && visualProgress < 0.72;
-    const isAct4 = visualProgress >= 0.72;
-
-    act2.group.visible = isAct2;
-    act3.group.visible = isAct3;
-    act4.group.visible = isAct4;
-
-    if (isAct2) {
-      const p = visualProgress / 0.40;
-      const numChapters = Math.max(1, devices.length || 3);
-      const chIdx = Math.min(numChapters - 1, Math.floor(p * numChapters));
-      if (chIdx !== activeChapter) {
-        activeChapter = chIdx;
-        window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
-      }
-      act2.update(p, scopeStateFrac, chIdx);
-      camera.position.set(-1.1, 2.0 + p * 0.9, 5.4 + p * 2.2);
-      if (scaleEl) scaleEl.textContent = 'SCALE · 50 NM';
-    } else if (isAct3) {
-      const p = (visualProgress - 0.40) / 0.32;
-      snnAccum += dt;
-      if (snnAccum >= 0.025) {
-        snnAccum = 0;
-        snn.step();
-        window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
-      }
-      act3.update(snn, tokens, now / 1000);
-      camera.position.set(-1.4 + p * 1.4, 4.4 + p * 3.0, 9.5 + p * 6.5);
-      if (scaleEl) scaleEl.textContent = p < 0.5 ? 'SCALE · 500 NM' : 'SCALE · 5 µM';
-    } else {
-      const p = (visualProgress - 0.72) / 0.28;
-      act4.update(p);
-      camera.position.set(-1.0 + p * 1.0, 6.8 + p * 6.5, 13.0 + p * 14.0);
-      if (scaleEl) scaleEl.textContent = p < 0.5 ? 'SCALE · 2 MM DIE' : 'SCALE · 100 MM WAFER';
+    // Act II: 0.00 -> 0.40 (smooth pan across 3 device stacks: -10 -> -5 -> 0)
+    const pAct2 = Math.min(1, visualProgress / 0.40);
+    const numChapters = Math.max(1, devices.length || 3);
+    const chIdx = Math.min(numChapters - 1, Math.floor(pAct2 * numChapters));
+    if (visualProgress < 0.45 && chIdx !== activeChapter) {
+      activeChapter = chIdx;
+      window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
     }
 
-    camera.lookAt(0, 0, 0);
+    // Smoothly pan target X across chapterX (-10 -> -5 -> 0), then lock on 0 for pullback
+    let lookX = 0;
+    if (pAct2 < 0.5) {
+      lookX = lerp(act2.chapterX[0], act2.chapterX[1], smoothstep(0.15, 0.5, pAct2));
+    } else {
+      lookX = lerp(act2.chapterX[1], act2.chapterX[2], smoothstep(0.55, 0.9, pAct2));
+    }
+
+    // Exponential pullback zoom once we pass Act II into Acts III & IV
+    const pullbackT = smoothstep(0.32, 1.0, visualProgress);
+    const camZ = 4.6 * Math.exp(pullbackT * 3.15); // 4.6 -> ~107
+    const camY = 1.6 * Math.exp(pullbackT * 3.05); // 1.6 -> ~34
+    const camX = lookX - 0.8 * (1 - pullbackT);
+
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(lookX, 0, 0);
+
+    // Update all rigs continuously (never toggle .visible)
+    act2.update(pAct2, scopeStateFrac);
+
+    snnAccum += dt;
+    if (snnAccum >= 0.025) {
+      snnAccum = 0;
+      snn.step();
+      if (visualProgress >= 0.35 && visualProgress <= 0.78) {
+        window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
+      }
+    }
+    act3.update(snn, tokens, now / 1000);
+
+    const pAct4 = smoothstep(0.68, 1.0, visualProgress);
+    act4.update(pAct4);
+
+    // Continuous Zeiss-style scale readout
+    if (scaleEl) {
+      if (visualProgress < 0.40) scaleEl.textContent = 'SCALE · 50 NM';
+      else if (visualProgress < 0.56) scaleEl.textContent = 'SCALE · 500 NM';
+      else if (visualProgress < 0.72) scaleEl.textContent = 'SCALE · 5 µM';
+      else if (visualProgress < 0.86) scaleEl.textContent = 'SCALE · 2 MM DIE';
+      else scaleEl.textContent = 'SCALE · 100 MM WAFER';
+    }
+
     renderer.render(scene, camera);
 
     const fps = governor.tick(now);

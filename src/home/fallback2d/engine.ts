@@ -6,8 +6,13 @@ export interface Fallback2DController {
   dispose: () => void;
 }
 
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
- * T1 2D Canvas Fallback for Acts II, III, and IV when WebGL2 is unavailable or forced (?tier=T1).
+ * T1 2D Canvas Fallback: one continuous nested pullback (no hard cuts).
  */
 export function mountFallback2D(
   canvas: HTMLCanvasElement,
@@ -72,82 +77,91 @@ export function mountFallback2D(
       canvas.height = Math.floor(h * dpr);
     }
 
+    const pAct2 = Math.min(1, visualProgress / 0.40);
+    const chIdx = Math.min(2, Math.floor(pAct2 * 3));
+    if (visualProgress < 0.45 && chIdx !== activeChapter) {
+      activeChapter = chIdx;
+      window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
+    }
+
+    snnAccum += dt;
+    if (snnAccum >= 0.025) {
+      snnAccum = 0;
+      snn.step();
+      if (visualProgress >= 0.35 && visualProgress <= 0.78) {
+        window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
+      }
+    }
+
+    const pullbackT = smoothstep(0.32, 1.0, visualProgress);
+    const zoom = Math.exp(-pullbackT * 2.35);
+
     ctx!.save();
     ctx!.scale(dpr, dpr);
     ctx!.clearRect(0, 0, w, h);
 
-    const cx = w * 0.62;
+    const cx = w * 0.64;
     const cy = h * 0.5;
+    ctx!.translate(cx, cy);
+    ctx!.scale(zoom, zoom);
 
-    if (visualProgress < 0.40) {
-      const p = visualProgress / 0.40;
-      const chIdx = Math.min(2, Math.floor(p * 3));
-      if (chIdx !== activeChapter) {
-        activeChapter = chIdx;
-        window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
-      }
-      if (scaleEl) scaleEl.textContent = 'SCALE · 50 NM (2D)';
-      // Act II: 2D cross-section stack
-      ctx!.strokeStyle = tokens.ink;
-      ctx!.fillStyle = tokens.surface;
-      ctx!.lineWidth = 1.25;
-      ctx!.fillRect(cx - 110, cy - 60, 220, 32);
-      ctx!.strokeRect(cx - 110, cy - 60, 220, 32);
-      ctx!.fillStyle = tokens.minor;
-      ctx!.fillRect(cx - 110, cy - 28, 220, 56);
-      ctx!.strokeRect(cx - 110, cy - 28, 220, 56);
-      ctx!.fillStyle = tokens.surface;
-      ctx!.fillRect(cx - 110, cy + 28, 220, 32);
-      ctx!.strokeRect(cx - 110, cy + 28, 220, 32);
+    // 1. Wafer + Die + Probe needles (outermost physical scale, always present)
+    ctx!.strokeStyle = tokens.ink;
+    ctx!.lineWidth = 1.25 / zoom;
+    ctx!.beginPath();
+    ctx!.arc(0, 0, 1100, 0, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.strokeRect(-260, -260, 520, 520);
+    ctx!.strokeStyle = tokens.acc;
+    ctx!.beginPath();
+    ctx!.moveTo(-1250, -320);
+    ctx!.lineTo(-220, -80);
+    ctx!.moveTo(1250, 320);
+    ctx!.lineTo(220, 80);
+    ctx!.stroke();
 
-      // Filament
-      ctx!.strokeStyle = tokens.acc;
-      ctx!.lineWidth = 3;
-      ctx!.beginPath();
-      ctx!.moveTo(cx, cy - 28);
-      ctx!.lineTo(cx, cy + 28);
-      ctx!.stroke();
-    } else if (visualProgress < 0.72) {
-      if (scaleEl) scaleEl.textContent = 'SCALE · 5 µM (2D)';
-      snnAccum += dt;
-      if (snnAccum >= 0.025) {
-        snnAccum = 0;
-        snn.step();
-        window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
+    // 2. 8x5 Crossbar nested inside the die
+    const cell = 56;
+    const startX = -((SNN_COLS - 1) * cell) / 2;
+    const startY = -((SNN_ROWS - 1) * cell) / 2;
+    for (let r = 0; r < SNN_ROWS; r++) {
+      for (let c = 0; c < SNN_COLS; c++) {
+        const wVal = snn.weights[r * SNN_COLS + c];
+        ctx!.fillStyle = wVal > 0.55 ? tokens.acc : tokens.mute;
+        const rad = 6 + wVal * 10;
+        ctx!.beginPath();
+        ctx!.arc(startX + c * cell, startY + r * cell, rad, 0, Math.PI * 2);
+        ctx!.fill();
       }
-      // Act III: 8x5 Crossbar grid
-      const cell = 28;
-      const startX = cx - ((SNN_COLS - 1) * cell) / 2;
-      const startY = cy - ((SNN_ROWS - 1) * cell) / 2;
-      for (let r = 0; r < SNN_ROWS; r++) {
-        for (let c = 0; c < SNN_COLS; c++) {
-          const wVal = snn.weights[r * SNN_COLS + c];
-          ctx!.fillStyle = wVal > 0.55 ? tokens.acc : tokens.mute;
-          const rad = 4 + wVal * 6;
-          ctx!.beginPath();
-          ctx!.arc(startX + c * cell, startY + r * cell, rad, 0, Math.PI * 2);
-          ctx!.fill();
-        }
-      }
-    } else {
-      if (scaleEl) scaleEl.textContent = 'SCALE · 100 MM WAFER (2D)';
-      // Act IV: Wafer circle + die + needles
-      ctx!.strokeStyle = tokens.ink;
-      ctx!.lineWidth = 1.25;
-      ctx!.beginPath();
-      ctx!.arc(cx, cy, 140, 0, Math.PI * 2);
-      ctx!.stroke();
-      ctx!.strokeRect(cx - 28, cy - 28, 56, 56);
-      ctx!.strokeStyle = tokens.acc;
-      ctx!.beginPath();
-      ctx!.moveTo(cx - 170, cy - 40);
-      ctx!.lineTo(cx - 28, cy - 10);
-      ctx!.moveTo(cx + 170, cy + 40);
-      ctx!.lineTo(cx + 28, cy + 10);
-      ctx!.stroke();
     }
 
+    // 3. Device Stack at center (0, 0)
+    ctx!.strokeStyle = tokens.ink;
+    ctx!.fillStyle = tokens.surface;
+    ctx!.lineWidth = 1.25;
+    ctx!.fillRect(-90, -50, 180, 26);
+    ctx!.strokeRect(-90, -50, 180, 26);
+    ctx!.fillStyle = tokens.minor;
+    ctx!.fillRect(-90, -24, 180, 48);
+    ctx!.strokeRect(-90, -24, 180, 48);
+    ctx!.fillStyle = tokens.surface;
+    ctx!.fillRect(-90, 24, 180, 26);
+    ctx!.strokeRect(-90, 24, 180, 26);
+    ctx!.strokeStyle = tokens.acc;
+    ctx!.lineWidth = 3;
+    ctx!.beginPath();
+    ctx!.moveTo(0, -24);
+    ctx!.lineTo(0, 24);
+    ctx!.stroke();
+
     ctx!.restore();
+
+    if (scaleEl) {
+      if (visualProgress < 0.40) scaleEl.textContent = 'SCALE · 50 NM (2D)';
+      else if (visualProgress < 0.72) scaleEl.textContent = 'SCALE · 5 µM (2D)';
+      else scaleEl.textContent = 'SCALE · 100 MM WAFER (2D)';
+    }
+
     rafId = requestAnimationFrame(loop);
   }
 
