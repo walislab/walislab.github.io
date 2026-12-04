@@ -1,3 +1,7 @@
 {
-  "devices": []
+  "devices": [
+    "aos-2d-fet",
+    "agsiox-diffusive",
+    "hfox-rram"
+  ]
 }

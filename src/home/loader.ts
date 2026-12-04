@@ -1,3 +1,4 @@
+import { createFilamentPath } from './hero';
 import { readThemeTokens } from './tokens';
 
 export interface LoaderOptions {
@@ -8,28 +9,13 @@ export interface LoaderOptions {
   voltageEl: HTMLElement;
   currentEl: HTMLElement;
   waitForChunk: Promise<unknown>;
-  onComplete: () => void;
-}
-
-function midpointFilament(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  depth: number,
-  roughness: number
-): Array<[number, number]> {
-  if (depth === 0) return [[x0, y0], [x1, y1]];
-  const mx = (x0 + x1) * 0.5;
-  const my = (y0 + y1) * 0.5 + (Math.random() - 0.5) * roughness;
-  const left = midpointFilament(x0, y0, mx, my, depth - 1, roughness * 0.55);
-  const right = midpointFilament(mx, my, x1, y1, depth - 1, roughness * 0.55);
-  return left.concat(right.slice(1));
+  onComplete: (filamentPath: Array<[number, number]>) => void;
 }
 
 export function initElectroformingLoader(opts: LoaderOptions): void {
   const { canvas, root, skipBtn, statusEl, voltageEl, currentEl, waitForChunk, onComplete } = opts;
 
+  const path = createFilamentPath(5, 0.16);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const params = new URLSearchParams(window.location.search);
   const forceReplay = params.get('replay') === '1';
@@ -38,7 +24,7 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
   if (reduced || (alreadySeen && !forceReplay)) {
     root.hidden = true;
     document.body.style.overflow = '';
-    onComplete();
+    onComplete(path);
     return;
   }
 
@@ -47,11 +33,12 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
   if (!ctx) {
     root.hidden = true;
     document.body.style.overflow = '';
-    onComplete();
+    onComplete(path);
     return;
   }
 
   let finished = false;
+  let bridgedAt = 0;
   let realReady = false;
   const startTime = performance.now();
   const MIN_MS = 2200;
@@ -67,18 +54,16 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
     realReady = true;
   });
 
-  const path = midpointFilament(0, 0, 1, 0, 5, 0.16);
-
   function finish() {
     if (finished) return;
     finished = true;
     sessionStorage.setItem('matis-intro-seen', '1');
     root.classList.add('is-bridged');
+    onComplete(path);
     setTimeout(() => {
       root.hidden = true;
       document.body.style.overflow = '';
-      onComplete();
-    }, 320);
+    }, 340);
   }
 
   skipBtn.addEventListener('click', finish);
@@ -97,6 +82,15 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
     const timeFrac = Math.min(1, elapsed / MIN_MS);
     const progress = realReady ? timeFrac : Math.min(0.88, timeFrac * 0.9);
 
+    if (progress >= 1 && realReady && bridgedAt === 0) {
+      bridgedAt = now;
+      statusEl.textContent = 'SET · FILAMENT BRIDGED';
+    }
+
+    const handoffT = bridgedAt > 0 ? Math.min(1, (now - bridgedAt) / 420) : 0;
+    const retract = handoffT * 72;
+    const dropY = handoffT * (h * 0.24);
+
     const tokens = readThemeTokens();
     ctx!.save();
     ctx!.scale(dpr, dpr);
@@ -104,12 +98,13 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
 
     const padX = Math.max(48, w * 0.14);
     const yMid = h * 0.5;
-    const gapLeft = padX;
-    const gapRight = w - padX;
-    const span = gapRight - gapLeft;
+    const gapLeft = padX - retract;
+    const gapRight = w - padX + retract;
+    const span = w - padX * 2;
 
-    // Electrodes
+    // Retracting electrodes
     ctx!.strokeStyle = tokens.ink;
+    ctx!.globalAlpha = Math.max(0, 1 - handoffT);
     ctx!.lineWidth = 1.5;
     ctx!.beginPath();
     ctx!.moveTo(gapLeft, yMid - 28);
@@ -117,16 +112,17 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
     ctx!.moveTo(gapRight, yMid - 28);
     ctx!.lineTo(gapRight, yMid + 28);
     ctx!.stroke();
+    ctx!.globalAlpha = 1;
 
-    // Dendritic filament growth
+    // Dendritic filament growth -> drops to lower third for Hero handoff
     const count = Math.max(2, Math.floor(progress * path.length));
     ctx!.strokeStyle = tokens.acc;
     ctx!.lineWidth = 1.75;
     ctx!.beginPath();
     for (let i = 0; i < count; i++) {
       const [px, py] = path[i];
-      const x = gapLeft + px * span;
-      const y = yMid + py * 120;
+      const x = padX + px * span;
+      const y = yMid + dropY + py * (120 * (1 - handoffT * 0.6));
       if (i === 0) ctx!.moveTo(x, y);
       else ctx!.lineTo(x, y);
     }
@@ -138,9 +134,8 @@ export function initElectroformingLoader(opts: LoaderOptions): void {
     voltageEl.textContent = `V_FORM +${vForm} V`;
     currentEl.textContent = progress >= 0.96 ? 'I_CC = 100 µA (CLAMP)' : `I_PRE = ${jitter} µA`;
 
-    if (progress >= 1 && realReady) {
-      statusEl.textContent = 'SET · FILAMENT BRIDGED';
-      setTimeout(finish, 260);
+    if (handoffT >= 1) {
+      finish();
       return;
     }
 

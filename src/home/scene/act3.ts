@@ -10,6 +10,8 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Points,
+  PointsMaterial,
   SphereGeometry,
 } from 'three';
 import { CrossbarSNN, SNN_COLS, SNN_ROWS } from '../snn';
@@ -17,7 +19,7 @@ import type { ThemeTokens } from '../tokens';
 
 export interface Act3CrossbarRig {
   group: Group;
-  update: (snn: CrossbarSNN, tokens: ThemeTokens) => void;
+  update: (snn: CrossbarSNN, tokens: ThemeTokens, timeSec: number) => void;
   setTheme: (tokens: ThemeTokens) => void;
   dispose: () => void;
 }
@@ -49,16 +51,22 @@ export function createAct3CrossbarRig(tokens: ThemeTokens): Act3CrossbarRig {
   const wires = new LineSegments(wireGeo, wireMat);
   group.add(wires);
 
+  // Firing wordline signal pulses
+  const pulsePos = new Float32Array(SNN_ROWS * 3);
+  const pulseGeo = new BufferGeometry();
+  pulseGeo.setAttribute('position', new Float32BufferAttribute(pulsePos, 3));
+  const pulseMat = new PointsMaterial({ color: new Color(tokens.acc), size: 0.16 });
+  const pulses = new Points(pulseGeo, pulseMat);
+  group.add(pulses);
+
   // Bitline LIF neurons
   const neuronGeo = new SphereGeometry(0.16, 12, 12);
   const neuronMats: MeshBasicMaterial[] = [];
-  const neurons: Mesh[] = [];
   for (let c = 0; c < SNN_COLS; c++) {
     const mat = new MeshBasicMaterial({ color: new Color(tokens.mute) });
     const mesh = new Mesh(neuronGeo, mat);
     mesh.position.set(c * pitch - xOff, -0.45, zOff + 1.15);
     neuronMats.push(mat);
-    neurons.push(mesh);
     group.add(mesh);
   }
 
@@ -69,7 +77,7 @@ export function createAct3CrossbarRig(tokens: ThemeTokens): Act3CrossbarRig {
 
   return {
     group,
-    update(snn: CrossbarSNN, t: ThemeTokens) {
+    update(snn: CrossbarSNN, t: ThemeTokens, timeSec: number) {
       cLow.set(t.mute);
       cHigh.set(t.acc);
       let idx = 0;
@@ -88,6 +96,15 @@ export function createAct3CrossbarRig(tokens: ThemeTokens): Act3CrossbarRig {
       pillars.instanceMatrix.needsUpdate = true;
       if (pillars.instanceColor) pillars.instanceColor.needsUpdate = true;
 
+      const pAttr = pulseGeo.getAttribute('position') as Float32BufferAttribute;
+      for (let r = 0; r < SNN_ROWS; r++) {
+        const z = r * pitch - zOff;
+        const active = snn.rowSpikes[r] === 1;
+        const x = active ? -xOff - 0.6 + ((timeSec * 4 + r * 0.2) % 1) * (xOff * 2 + 1.2) : 9999;
+        pAttr.setXYZ(r, x, 0.55, z);
+      }
+      pAttr.needsUpdate = true;
+
       for (let c = 0; c < SNN_COLS; c++) {
         neuronMats[c].color.set(snn.colSpikes[c] ? t.acc : t.mute);
       }
@@ -95,12 +112,15 @@ export function createAct3CrossbarRig(tokens: ThemeTokens): Act3CrossbarRig {
     setTheme(t: ThemeTokens) {
       wireMat.color.set(t.major);
       pillarMat.color.set(t.acc);
+      pulseMat.color.set(t.acc);
     },
     dispose() {
       pillarGeo.dispose();
       pillarMat.dispose();
       wireGeo.dispose();
       wireMat.dispose();
+      pulseGeo.dispose();
+      pulseMat.dispose();
       neuronGeo.dispose();
       neuronMats.forEach((m) => m.dispose());
     },

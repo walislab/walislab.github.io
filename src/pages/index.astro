@@ -36,7 +36,7 @@ import Scope from '../components/Scope.astro';
 
   <Rail />
 
-  <!-- Act I: Hero (100svh, pure DOM LCP) -->
+  <!-- Act I: Hero (100svh, pure DOM LCP + live filament baseline handoff) -->
   <section id="act-1" class="hero container">
     <div class="hero-top telemetry">
       <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
@@ -50,9 +50,12 @@ import Scope from '../components/Scope.astro';
       </p>
     </div>
 
-    <div class="hero-baseline rule-t">
-      <span class="telemetry">01 / FILAMENT BASELINE · SCROLL TO PULL BACK</span>
-      <span class="telemetry">NM → µM → MM → CM</span>
+    <div class="hero-baseline-wrap rule-t">
+      <canvas class="hero-baseline-canvas" data-hero-baseline aria-hidden="true"></canvas>
+      <div class="hero-baseline">
+        <span class="telemetry">01 / FILAMENT BASELINE · SCROLL TO PULL BACK</span>
+        <span class="telemetry">NM → µM → MM → CM</span>
+      </div>
     </div>
   </section>
 
@@ -64,9 +67,9 @@ import Scope from '../components/Scope.astro';
     <section id="act-2" class="act-sticky act-2">
       <div class="sticky-frame container">
         <div class="act-panel rule-box">
-          <p class="telemetry">02 / COMPACT-MODEL CHAPTERS</p>
-          <h2 class="t-section">Device Physics &amp; Fitted Models</h2>
-          <p class="act-copy">
+          <p class="telemetry" data-act2-tag>02 / COMPACT-MODEL CHAPTERS</p>
+          <h2 class="t-section" data-act2-title>Device Physics &amp; Fitted Models</h2>
+          <p class="act-copy" data-act2-desc>
             Data-driven chapters from <code>public/data/devices.json</code>. Scrub horizontally to probe I–V states.
           </p>
           <Scope />
@@ -163,47 +166,78 @@ import Scope from '../components/Scope.astro';
 
 <script>
   import { initElectroformingLoader } from '../home/loader';
+  import { mountHeroBaseline } from '../home/hero';
   import { detectInitialTier } from '../home/tiers';
   import { readThemeTokens } from '../home/tokens';
   import type { CrossbarSNN } from '../home/snn';
 
-  let controller: { snn: CrossbarSNN; dispose: () => void } | null = null;
+  interface LoadedDevice {
+    id: string;
+    family: string;
+    name: string;
+    stack: string[];
+    data_kind?: string;
+    source: string;
+  }
 
-  async function loadFirstDevice() {
+  let controller: { snn: CrossbarSNN; dispose: () => void } | null = null;
+  let disposeHeroBaseline: (() => void) | null = null;
+  let loadedDevices: LoadedDevice[] = [];
+
+  async function loadAllDevices(): Promise<LoadedDevice[]> {
     try {
       const res = await fetch('/data/devices.json');
-      if (!res.ok) return;
+      if (!res.ok) return [];
       const idx = await res.json();
-      if (Array.isArray(idx.devices) && idx.devices.length > 0) {
-        const firstId = idx.devices[0];
-        const devRes = await fetch(`/data/${firstId}.json`);
-        if (devRes.ok) {
-          const device = await devRes.json();
-          window.dispatchEvent(new CustomEvent('matis:device-active', { detail: { device } }));
-        }
-      }
+      if (!Array.isArray(idx.devices)) return [];
+      const results = await Promise.all(
+        idx.devices.map(async (id: string) => {
+          const dRes = await fetch(`/data/${id}.json`);
+          return dRes.ok ? await dRes.json() : null;
+        })
+      );
+      return results.filter(Boolean);
     } catch {
-      // No devices yet
+      return [];
     }
   }
 
-  function bootHome() {
+  function setActiveChapter(index: number) {
+    const dev = loadedDevices[index];
+    if (!dev) return;
+    window.dispatchEvent(new CustomEvent('matis:device-active', { detail: { device: dev } }));
+
+    const tagEl = document.querySelector('[data-act2-tag]');
+    const titleEl = document.querySelector('[data-act2-title]');
+    const descEl = document.querySelector('[data-act2-desc]');
+    if (tagEl) {
+      const kind = dev.data_kind === 'simulated' ? 'SIMULATED REF' : 'MEASURED';
+      tagEl.textContent = `02.${index + 1} / ${dev.family.toUpperCase()} · ${kind}`;
+    }
+    if (titleEl) titleEl.textContent = dev.name;
+    if (descEl) descEl.textContent = `Stack: ${dev.stack.join(' / ')} — ${dev.source}.`;
+  }
+
+  async function bootHome() {
     const loaderRoot = document.querySelector('[data-loader]') as HTMLElement | null;
     const loaderCanvas = document.querySelector('[data-loader-canvas]') as HTMLCanvasElement | null;
     const skipBtn = document.querySelector('[data-loader-skip]') as HTMLButtonElement | null;
     const statusEl = document.querySelector('[data-loader-status]') as HTMLElement | null;
     const voltageEl = document.querySelector('[data-loader-voltage]') as HTMLElement | null;
     const currentEl = document.querySelector('[data-loader-current]') as HTMLElement | null;
+    const heroCanvas = document.querySelector('[data-hero-baseline]') as HTMLCanvasElement | null;
     const sceneZone = document.querySelector('[data-scene-zone]') as HTMLElement | null;
     const sceneCanvas = document.querySelector('[data-scene-canvas]') as HTMLCanvasElement | null;
 
     const tier = detectInitialTier();
+    loadedDevices = await loadAllDevices();
+    if (loadedDevices.length > 0) setActiveChapter(0);
 
     const chunkPromise =
       sceneZone && sceneCanvas
         ? tier === 'T3' || tier === 'T2'
           ? import('../home/scene/foundation').then(({ mountSceneFoundation }) => {
-              controller = mountSceneFoundation(sceneCanvas, sceneZone, tier);
+              controller = mountSceneFoundation(sceneCanvas, sceneZone, tier, loadedDevices);
             })
           : tier === 'T1'
             ? import('../home/fallback2d/engine').then(({ mountFallback2D }) => {
@@ -222,11 +256,17 @@ import Scope from '../components/Scope.astro';
         voltageEl,
         currentEl,
         waitForChunk: chunkPromise,
-        onComplete: () => {},
+        onComplete: (filamentPath) => {
+          if (heroCanvas) {
+            disposeHeroBaseline = mountHeroBaseline(heroCanvas, filamentPath);
+          }
+        },
       });
     }
 
-    loadFirstDevice();
+    window.addEventListener('matis:chapter-change', ((e: CustomEvent<{ index: number }>) => {
+      setActiveChapter(e.detail.index);
+    }) as EventListener);
 
     // SNN Controls + Spike Raster
     document.querySelectorAll('[data-snn-row]').forEach((btn) => {
@@ -282,6 +322,8 @@ import Scope from '../components/Scope.astro';
   window.addEventListener('pagehide', () => {
     controller?.dispose();
     controller = null;
+    disposeHeroBaseline?.();
+    disposeHeroBaseline = null;
   });
 </script>
 
@@ -363,10 +405,18 @@ import Scope from '../components/Scope.astro';
     color: var(--mute);
     margin-top: 1.25rem;
   }
+  .hero-baseline-wrap {
+    padding-top: 0.35rem;
+  }
+  .hero-baseline-canvas {
+    width: 100%;
+    height: 48px;
+    display: block;
+  }
   .hero-baseline {
     display: flex;
     justify-content: space-between;
-    padding-top: 0.75rem;
+    padding-top: 0.45rem;
     gap: 1rem;
     flex-wrap: wrap;
   }
@@ -386,9 +436,9 @@ import Scope from '../components/Scope.astro';
     position: relative;
     z-index: 2;
   }
-  .act-2 { min-height: 220vh; }
-  .act-3 { min-height: 200vh; }
-  .act-4 { min-height: 160vh; }
+  .act-2 { min-height: 360vh; }
+  .act-3 { min-height: 280vh; }
+  .act-4 { min-height: 220vh; }
 
   .sticky-frame {
     position: sticky;

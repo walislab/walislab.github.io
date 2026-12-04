@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  GridHelper,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
@@ -19,7 +20,8 @@ export interface SceneController {
 export function mountSceneFoundation(
   canvas: HTMLCanvasElement,
   sceneZone: HTMLElement,
-  initialTier: QualityTier
+  initialTier: QualityTier,
+  devices: Array<{ id: string; family: string; name: string; stack: string[] }> = []
 ): SceneController {
   let tier: QualityTier = initialTier;
   let disposed = false;
@@ -42,6 +44,10 @@ export function mountSceneFoundation(
   scene.add(new AmbientLight(0xffffff, 1));
 
   let tokens = readThemeTokens();
+  let grid = new GridHelper(32, 32, tokens.major, tokens.minor);
+  grid.position.y = -0.65;
+  scene.add(grid);
+
   const act2 = createAct2DeviceRig(tokens);
   const act3 = createAct3CrossbarRig(tokens);
   const act4 = createAct4BenchRig(tokens);
@@ -53,6 +59,7 @@ export function mountSceneFoundation(
   const snn = new CrossbarSNN();
   let snnAccum = 0;
   let scopeStateFrac = 0.5;
+  let activeChapter = -1;
 
   const onScrub = (e: Event) => {
     const detail = (e as CustomEvent<{ frac: number }>).detail;
@@ -65,6 +72,11 @@ export function mountSceneFoundation(
     act2.setTheme(t);
     act3.setTheme(t);
     act4.setTheme(t);
+    scene.remove(grid);
+    grid.dispose();
+    grid = new GridHelper(32, 32, t.major, t.minor);
+    grid.position.y = -0.65;
+    scene.add(grid);
   });
 
   // Scroll damping: visual += (target - visual) * (1 - exp(-dt * 5.7))
@@ -123,9 +135,8 @@ export function mountSceneFoundation(
 
     visualProgress += (targetProgress - visualProgress) * (1 - Math.exp(-dt * 5.7));
 
-    // Continuous pullback across Acts II (0..0.38), III (0.38..0.72), IV (0.72..1.0)
-    const isAct2 = visualProgress < 0.38;
-    const isAct3 = visualProgress >= 0.38 && visualProgress < 0.72;
+    const isAct2 = visualProgress < 0.40;
+    const isAct3 = visualProgress >= 0.40 && visualProgress < 0.72;
     const isAct4 = visualProgress >= 0.72;
 
     act2.group.visible = isAct2;
@@ -133,25 +144,31 @@ export function mountSceneFoundation(
     act4.group.visible = isAct4;
 
     if (isAct2) {
-      const p = visualProgress / 0.38;
-      act2.update(p, scopeStateFrac);
-      camera.position.set(0, 2.0 + p * 1.2, 5.2 + p * 3.5);
+      const p = visualProgress / 0.40;
+      const numChapters = Math.max(1, devices.length || 3);
+      const chIdx = Math.min(numChapters - 1, Math.floor(p * numChapters));
+      if (chIdx !== activeChapter) {
+        activeChapter = chIdx;
+        window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
+      }
+      act2.update(p, scopeStateFrac, chIdx);
+      camera.position.set(-1.1, 2.0 + p * 0.9, 5.4 + p * 2.2);
       if (scaleEl) scaleEl.textContent = 'SCALE · 50 NM';
     } else if (isAct3) {
-      const p = (visualProgress - 0.38) / 0.34;
+      const p = (visualProgress - 0.40) / 0.32;
       snnAccum += dt;
       if (snnAccum >= 0.025) {
         snnAccum = 0;
         snn.step();
         window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
       }
-      act3.update(snn, tokens);
-      camera.position.set(p * 1.5, 4.2 + p * 3.5, 9.0 + p * 7.5);
+      act3.update(snn, tokens, now / 1000);
+      camera.position.set(-1.4 + p * 1.4, 4.4 + p * 3.0, 9.5 + p * 6.5);
       if (scaleEl) scaleEl.textContent = p < 0.5 ? 'SCALE · 500 NM' : 'SCALE · 5 µM';
     } else {
       const p = (visualProgress - 0.72) / 0.28;
       act4.update(p);
-      camera.position.set(0, 6.5 + p * 6.0, 12.0 + p * 14.0);
+      camera.position.set(-1.0 + p * 1.0, 6.8 + p * 6.5, 13.0 + p * 14.0);
       if (scaleEl) scaleEl.textContent = p < 0.5 ? 'SCALE · 2 MM DIE' : 'SCALE · 100 MM WAFER';
     }
 
@@ -176,6 +193,7 @@ export function mountSceneFoundation(
       window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('matis:scope-scrub', onScrub, true);
       unsubTokens();
+      grid.dispose();
       act2.dispose();
       act3.dispose();
       act4.dispose();
