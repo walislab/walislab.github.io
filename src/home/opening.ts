@@ -11,22 +11,37 @@ function easeOutCubic(t: number): number {
 }
 
 /**
- * Single persistent canvas for Act 0 (DBM Electroforming Loader) -> Act I (Hero Filament under MATIS Lab).
- * Eliminates the two-canvas seam and flash.
+ * Single persistent canvas for Act 0 (True Loading Buffer: TE top -> BE bottom + %)
+ * -> Stretch transition -> Act I (MATIS SVG stroke-write above horizontal filament).
  */
 export function mountOpeningCanvas(opts: {
   canvas: HTMLCanvasElement;
   hud: HTMLElement;
-  skipBtn: HTMLButtonElement;
+  pctEl: HTMLElement;
   statusEl: HTMLElement;
   voltageEl: HTMLElement;
-  currentEl: HTMLElement;
-  heroTitleEl: HTMLElement;
+  pageShell: HTMLElement;
+  heroSvg: SVGSVGElement | null;
+  heroTitleSlot: HTMLElement;
   waitForScene: Promise<unknown>;
 }): OpeningController {
-  const { canvas, hud, skipBtn, statusEl, voltageEl, currentEl, heroTitleEl, waitForScene } = opts;
+  const {
+    canvas,
+    hud,
+    pctEl,
+    statusEl,
+    voltageEl,
+    pageShell,
+    heroSvg,
+    heroTitleSlot,
+    waitForScene,
+  } = opts;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { replay: () => {}, dispose: () => {} };
+  if (!ctx) {
+    pageShell.classList.add('is-ready');
+    hud.hidden = true;
+    return { replay: () => {}, dispose: () => {} };
+  }
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const params = new URLSearchParams(window.location.search);
@@ -44,20 +59,24 @@ export function mountOpeningCanvas(opts: {
   let disposed = false;
   let rafId = 0;
 
-  // Phase: 'forming' | 'settling' | 'hero'
-  let phase: 'forming' | 'settling' | 'hero' =
+  let phase: 'forming' | 'stretching' | 'hero' =
     reduced || (alreadySeen && !forceReplay) ? 'hero' : 'forming';
   let startTime = performance.now();
-  let settleStart = 0;
+  let stretchStart = 0;
+
+  function revealPage() {
+    pageShell.classList.add('is-ready');
+    document.body.style.overflow = '';
+    if (heroSvg) heroSvg.classList.add('is-writing');
+  }
 
   if (phase === 'hero') {
     hud.hidden = true;
-    document.body.style.overflow = '';
+    revealPage();
   } else {
     document.body.style.overflow = 'hidden';
   }
 
-  // Run DBM solver in Web Worker
   const worker = new Worker(new URL('./dbm.worker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = (e: MessageEvent<{ cells: DbmCell[] }>) => {
     cells = e.data.cells;
@@ -65,7 +84,6 @@ export function mountOpeningCanvas(opts: {
   };
   worker.postMessage({ seed: 4219 });
 
-  // Timeout guard (6s max) so slow network never stalls intro
   Promise.race([
     Promise.all([document.fonts?.ready ?? Promise.resolve(), waitForScene.catch(() => undefined)]),
     new Promise((res) => setTimeout(res, 6000)),
@@ -73,22 +91,17 @@ export function mountOpeningCanvas(opts: {
     sceneReady = true;
   });
 
-  function startSettle() {
+  function startStretch() {
     if (phase !== 'forming') return;
-    phase = 'settling';
-    settleStart = performance.now();
+    phase = 'stretching';
+    stretchStart = performance.now();
     statusEl.textContent = 'SET · FILAMENT BRIDGED';
+    pctEl.textContent = '100%';
     sessionStorage.setItem('matis-intro-seen', '1');
+    revealPage();
   }
 
-  skipBtn.addEventListener('click', () => {
-    phase = 'hero';
-    hud.hidden = true;
-    document.body.style.overflow = '';
-    sessionStorage.setItem('matis-intro-seen', '1');
-  });
-
-  const electrons = [0.08, 0.32, 0.58, 0.84];
+  const electrons = [0.08, 0.34, 0.62, 0.88];
 
   function draw(now: number) {
     if (disposed) return;
@@ -101,10 +114,9 @@ export function mountOpeningCanvas(opts: {
       canvas.height = Math.floor(h * dpr);
     }
 
-    // Hide canvas once user scrolls past Hero into Act II+
     const scrollY = window.scrollY;
-    const heroFade = Math.max(0, 1 - scrollY / (h * 0.75));
-    canvas.style.opacity = phase === 'forming' || phase === 'settling' ? '1' : String(heroFade);
+    const heroFade = Math.max(0, 1 - scrollY / (h * 0.65));
+    canvas.style.opacity = phase === 'hero' ? String(heroFade) : '1';
     if (phase === 'hero' && heroFade <= 0.01) {
       rafId = requestAnimationFrame(draw);
       return;
@@ -114,137 +126,124 @@ export function mountOpeningCanvas(opts: {
     ctx!.scale(dpr, dpr);
     ctx!.clearRect(0, 0, w, h);
 
-    // Paint opaque open-space background during Act 0 / settling so Hero never flashes
-    if (phase === 'forming' || phase === 'settling') {
-      const bgAlpha = phase === 'forming' ? 1 : Math.max(0, 1 - (now - settleStart) / 650);
+    if (phase === 'forming' || phase === 'stretching') {
+      const bgAlpha = phase === 'forming' ? 1 : Math.max(0, 1 - (now - stretchStart) / 600);
       ctx!.fillStyle = tokens.paper;
       ctx!.globalAlpha = bgAlpha;
       ctx!.fillRect(0, 0, w, h);
       ctx!.globalAlpha = 1;
     }
 
-    // Measure exact target baseline directly below MATIS Lab h1
-    const titleRect = heroTitleEl.getBoundingClientRect();
-    const targetLeft = titleRect.left;
-    const targetWidth = Math.max(240, titleRect.width);
-    const targetY = titleRect.bottom + 18;
-
-    const padX = Math.max(48, w * 0.14);
-    const formSpan = w - padX * 2;
-    const formY = h * 0.5;
-
-    let settleT = 0;
-    if (phase === 'settling') {
-      settleT = easeOutCubic(Math.min(1, (now - settleStart) / 650));
-      if (settleT >= 1) {
-        phase = 'hero';
-        hud.hidden = true;
-        document.body.style.overflow = '';
-      }
-    } else if (phase === 'hero') {
-      settleT = 1;
-    }
+    const slotRect = heroTitleSlot.getBoundingClientRect();
+    const targetLeft = slotRect.width > 0 ? slotRect.left : w * 0.1;
+    const targetWidth = slotRect.width > 0 ? slotRect.width : w * 0.8;
+    const targetY = slotRect.height > 0 ? slotRect.bottom + 14 : h * 0.56;
 
     const elapsed = now - startTime;
     const minDone = elapsed >= 2200;
     const progress =
       phase === 'forming'
-        ? Math.min(1, elapsed / 2200) * (workerReady && sceneReady ? 1 : 0.9)
+        ? Math.min(1, elapsed / 2200) * (workerReady && sceneReady ? 1 : 0.92)
         : 1;
 
-    if (phase === 'forming' && minDone && workerReady && sceneReady) {
-      startSettle();
+    if (phase === 'forming') {
+      pctEl.textContent = `${Math.floor(progress * 100)}%`;
+      voltageEl.textContent = `V_FORM +${(progress * 2.4).toFixed(2)} V · I_CC 100 µA`;
+      if (minDone && workerReady && sceneReady) {
+        startStretch();
+      }
     }
 
-    // Electrodes slide off-screen during settle
-    if (phase === 'forming' || (phase === 'settling' && settleT < 0.95)) {
-      const retract = settleT * (padX + 40);
+    let stretchT = 0;
+    if (phase === 'stretching') {
+      stretchT = easeOutCubic(Math.min(1, (now - stretchStart) / 720));
+      if (stretchT >= 1) {
+        phase = 'hero';
+        hud.hidden = true;
+      }
+    } else if (phase === 'hero') {
+      stretchT = 1;
+    }
+
+    // Act 0 geometry: Top Electrode (top) & Bottom Electrode (bottom) with insulating gap
+    // During stretchT (0 -> 1), electrodes stretch horizontally & retract off-screen while filament rotates/settles horizontally under MATIS
+    const gapH = Math.min(260, h * 0.36);
+    const teY = h * 0.5 - gapH * 0.5 - stretchT * (h * 0.55);
+    const beY = h * 0.5 + gapH * 0.5 + stretchT * (h * 0.55);
+    const elecW = 140 + stretchT * w;
+
+    if (stretchT < 0.98) {
       ctx!.strokeStyle = tokens.ink;
-      ctx!.globalAlpha = 1 - settleT;
-      ctx!.lineWidth = 1.6;
-      ctx!.beginPath();
-      ctx!.moveTo(padX - retract, formY - 36);
-      ctx!.lineTo(padX - retract, formY + 36);
-      ctx!.moveTo(w - padX + retract, formY - 36);
-      ctx!.lineTo(w - padX + retract, formY + 36);
-      ctx!.stroke();
+      ctx!.fillStyle = tokens.surface;
+      ctx!.globalAlpha = 1 - stretchT;
+      ctx!.lineWidth = 1.5;
+      // Top Electrode
+      ctx!.fillRect(w * 0.5 - elecW * 0.5, teY - 22, elecW, 22);
+      ctx!.strokeRect(w * 0.5 - elecW * 0.5, teY - 22, elecW, 22);
+      // Bottom Electrode
+      ctx!.fillRect(w * 0.5 - elecW * 0.5, beY, elecW, 22);
+      ctx!.strokeRect(w * 0.5 - elecW * 0.5, beY, elecW, 22);
+      // Insulating dielectric box
+      ctx!.strokeStyle = tokens.major;
+      ctx!.strokeRect(w * 0.5 - 70, teY, 140, gapH);
       ctx!.globalAlpha = 1;
     }
 
-    // Draw DBM cells: tween smoothly from forming center to Hero baseline under MATIS Lab
-    const curLeft = padX + (targetLeft - padX) * settleT;
-    const curWidth = formSpan + (targetWidth - formSpan) * settleT;
-    const curCenterY = formY + (targetY - formY) * settleT;
-    const ampY = (h * 0.24) * (1 - settleT * 0.82);
-
-    const visibleCount = Math.floor(progress * cells.length);
-
-    // Pass 1: wide soft additive glow
-    // Pass 2: crisp bright core
+    // DBM cells: vertically (TE -> BE) in Act 0, rotating & stretching horizontally under MATIS in Act I
     const trunkCells: DbmCell[] = [];
+    const visibleCount = Math.floor(progress * cells.length);
     for (let i = 0; i < visibleCount; i++) {
       const c = cells[i];
       if (c.order === 0) trunkCells.push(c);
-      else if (settleT < 0.85) {
-        // Fade side branches after SET
-        const cx = curLeft + ((c.x + 1) * 0.5) * curWidth;
-        const cy = curCenterY + c.y * ampY;
-        ctx!.fillStyle = tokens.acc;
-        ctx!.globalAlpha = (1 - settleT) * 0.45;
-        ctx!.fillRect(cx - 1, cy - 1, 2, 2);
-      }
     }
-
     trunkCells.sort((a, b) => a.x - b.x);
+
     if (trunkCells.length > 1) {
-      // Wide faint glow pass
+      const mapPt = (c: DbmCell): [number, number] => {
+        // Vertical coord in Act 0 (top to bottom)
+        const vx = w * 0.5 + c.y * 120;
+        const vy = h * 0.5 + c.x * (gapH * 0.48);
+        // Horizontal coord in Act I (left to right under MATIS)
+        const hx = targetLeft + ((c.x + 1) * 0.5) * targetWidth;
+        const hy = targetY + c.y * 28;
+        return [vx + (hx - vx) * stretchT, vy + (hy - vy) * stretchT];
+      };
+
       ctx!.strokeStyle = tokens.acc;
-      ctx!.globalAlpha = 0.22;
+      ctx!.globalAlpha = 0.24;
       ctx!.lineWidth = 6;
       ctx!.beginPath();
       for (let i = 0; i < trunkCells.length; i++) {
-        const cx = curLeft + ((trunkCells[i].x + 1) * 0.5) * curWidth;
-        const cy = curCenterY + trunkCells[i].y * ampY;
-        if (i === 0) ctx!.moveTo(cx, cy);
-        else ctx!.lineTo(cx, cy);
+        const [px, py] = mapPt(trunkCells[i]);
+        if (i === 0) ctx!.moveTo(px, py);
+        else ctx!.lineTo(px, py);
       }
       ctx!.stroke();
 
-      // Thin bright core pass
       ctx!.globalAlpha = 0.95;
       ctx!.lineWidth = 1.6;
       ctx!.stroke();
       ctx!.globalAlpha = 1;
 
-      // Moving electrons along the dominant channel
       if (!reduced) {
         for (const off of electrons) {
           const t = (now * 0.00032 + off) % 1;
           const idx = Math.min(trunkCells.length - 1, Math.floor(t * trunkCells.length));
-          const c = trunkCells[idx];
-          const ex = curLeft + ((c.x + 1) * 0.5) * curWidth;
-          const ey = curCenterY + c.y * ampY;
+          const [ex, ey] = mapPt(trunkCells[idx]);
 
           ctx!.fillStyle = tokens.acc;
-          ctx!.globalAlpha = 0.3;
+          ctx!.globalAlpha = 0.28;
           ctx!.beginPath();
-          ctx!.arc(ex, ey, 6.5, 0, Math.PI * 2);
+          ctx!.arc(ex, ey, 6, 0, Math.PI * 2);
           ctx!.fill();
 
           ctx!.fillStyle = tokens.ink;
           ctx!.globalAlpha = 1;
           ctx!.beginPath();
-          ctx!.arc(ex, ey, 2.4, 0, Math.PI * 2);
+          ctx!.arc(ex, ey, 2.3, 0, Math.PI * 2);
           ctx!.fill();
         }
       }
-    }
-
-    if (phase === 'forming') {
-      const vForm = (progress * 2.4).toFixed(2);
-      const jitter = progress < 0.96 ? (0.4 + Math.random() * 14.2).toFixed(1) : '100.0';
-      voltageEl.textContent = `V_FORM +${vForm} V`;
-      currentEl.textContent = progress >= 0.96 ? 'I_CC = 100 µA (CLAMP)' : `I_PRE = ${jitter} µA`;
     }
 
     ctx!.restore();
@@ -258,8 +257,10 @@ export function mountOpeningCanvas(opts: {
       phase = 'forming';
       startTime = performance.now();
       hud.hidden = false;
+      pageShell.classList.remove('is-ready');
+      if (heroSvg) heroSvg.classList.remove('is-writing');
       document.body.style.overflow = 'hidden';
-      statusEl.textContent = 'ELECTROFORMING · RAMPING';
+      statusEl.textContent = 'ELECTROFORMING · DIELECTRIC BREAKDOWN';
     },
     dispose() {
       disposed = true;

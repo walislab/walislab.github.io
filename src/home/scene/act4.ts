@@ -1,18 +1,23 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  CatmullRomCurve3,
   Color,
   ConeGeometry,
   CylinderGeometry,
   EdgesGeometry,
   Float32BufferAttribute,
   Group,
+  InstancedMesh,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   QuadraticBezierCurve3,
+  SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector3,
 } from 'three';
@@ -20,18 +25,21 @@ import type { ThemeTokens } from '../tokens';
 
 export interface Act4BenchRig {
   group: Group;
-  update: (progress: number) => void;
+  toolX: [number, number, number];
+  update: (act4Progress: number, timeSec: number) => void;
   setTheme: (tokens: ThemeTokens) => void;
   dispose: () => void;
 }
 
 /**
- * Act IV Bench Pullback:
- * Iridescent 3D silicon wafer with etched die grid -> wirebonded die with gold TubeGeometry loops ->
- * articulated 3D micro-manipulator probe needles landing on pads.
+ * Act IV Bench & Cleanroom Tools (in Act IV local coords, scaled by 7.5 in world):
+ *  x =  0 -> 4-Probe Station on iridescent 100mm Silicon Wafer
+ *  x = 24 -> Moorfield Sputtering System (cutaway bell jar + glowing Ar+ plasma ring + sputter flux)
+ *  x = 48 -> Moorfield E-Beam Evaporator (cutaway chamber + 270 deg e-beam arc + vapor cone + dome)
  */
 export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
   const group = new Group();
+  const toolX: [number, number, number] = [0, 24, 48];
   const geos: BufferGeometry[] = [];
   const mats: Array<MeshStandardMaterial | MeshPhysicalMaterial | LineBasicMaterial> = [];
 
@@ -48,20 +56,34 @@ export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
     iridescenceIOR: 1.85,
     clearcoat: 0.8,
   });
+  const glassMat = new MeshPhysicalMaterial({
+    color: new Color(tokens.minor),
+    metalness: 0.05,
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.24,
+    clearcoat: 1.0,
+    depthWrite: false,
+  });
   const goldMat = new MeshStandardMaterial({
     color: new Color('#D4AF37'),
     metalness: 0.92,
     roughness: 0.18,
   });
-  const probeMat = new MeshStandardMaterial({
+  const accEmissiveMat = new MeshStandardMaterial({
     color: new Color(tokens.acc),
     emissive: new Color(tokens.acc),
-    emissiveIntensity: 0.45,
-    metalness: 0.75,
-    roughness: 0.22,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
   });
-  const edgeMat = new LineBasicMaterial({ color: new Color(tokens.ink), transparent: true, opacity: 0.55 });
-  mats.push(siliconMat, waferMat, goldMat, probeMat, edgeMat);
+  const edgeMat = new LineBasicMaterial({ color: new Color(tokens.ink), transparent: true, opacity: 0.5 });
+  mats.push(siliconMat, waferMat, glassMat, goldMat, accEmissiveMat, edgeMat);
+
+  // =========================================================================
+  // 0. x = 0: 4-Probe Station + Iridescent Wafer
+  // =========================================================================
+  const probeStation = new Group();
+  probeStation.position.x = toolX[0];
 
   const dieGeo = new BoxGeometry(3.2, 0.25, 3.2);
   const dieEdges = new EdgesGeometry(dieGeo);
@@ -71,21 +93,19 @@ export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
   const waferEdges = new EdgesGeometry(waferGeo);
   geos.push(dieGeo, dieEdges, pkgGeo, pkgEdges, waferGeo, waferEdges);
 
-  group.add(new Mesh(dieGeo, siliconMat), new LineSegments(dieEdges, edgeMat));
-
+  probeStation.add(new Mesh(dieGeo, siliconMat), new LineSegments(dieEdges, edgeMat));
   const pkgMesh = new Mesh(pkgGeo, siliconMat);
   pkgMesh.position.y = -0.2;
   const pkgLines = new LineSegments(pkgEdges, edgeMat);
   pkgLines.position.y = -0.2;
-  group.add(pkgMesh, pkgLines);
+  probeStation.add(pkgMesh, pkgLines);
 
   const waferMesh = new Mesh(waferGeo, waferMat);
   waferMesh.position.y = -0.46;
   const waferLines = new LineSegments(waferEdges, edgeMat);
   waferLines.position.y = -0.46;
-  group.add(waferMesh, waferLines);
+  probeStation.add(waferMesh, waferLines);
 
-  // Etched die grid lines on the 100 mm wafer surface
   const gridPts: number[] = [];
   const R = 8.2;
   for (let i = -7; i <= 7; i += 1.4) {
@@ -96,66 +116,147 @@ export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
   const gridGeo = new BufferGeometry();
   gridGeo.setAttribute('position', new Float32BufferAttribute(gridPts, 3));
   geos.push(gridGeo);
-  group.add(new LineSegments(gridGeo, edgeMat));
+  probeStation.add(new LineSegments(gridGeo, edgeMat));
 
-  // Gold 3D wirebond loops
   for (let i = -2; i <= 2; i++) {
     const off = i * 0.55;
-    const curves = [
-      new QuadraticBezierCurve3(
-        new Vector3(off, 0.14, -1.4),
-        new Vector3(off * 1.25, 0.55, -1.9),
-        new Vector3(off * 1.4, -0.1, -2.35)
-      ),
-      new QuadraticBezierCurve3(
-        new Vector3(off, 0.14, 1.4),
-        new Vector3(off * 1.25, 0.55, 1.9),
-        new Vector3(off * 1.4, -0.1, 2.35)
-      ),
-    ];
-    for (const c of curves) {
-      const bGeo = new TubeGeometry(c, 12, 0.024, 6, false);
+    for (const sign of [-1, 1]) {
+      const c = new QuadraticBezierCurve3(
+        new Vector3(off, 0.14, sign * 1.4),
+        new Vector3(off * 1.25, 0.55, sign * 1.9),
+        new Vector3(off * 1.4, -0.1, sign * 2.35)
+      );
+      const bGeo = new TubeGeometry(c, 10, 0.024, 6, false);
       geos.push(bGeo);
-      group.add(new Mesh(bGeo, goldMat));
+      probeStation.add(new Mesh(bGeo, goldMat));
     }
   }
 
-  // Articulated 3D micro-manipulator probe needles
   const needlesGroup = new Group();
   const armGeo = new CylinderGeometry(0.05, 0.08, 5.8, 10);
   const tipGeo = new ConeGeometry(0.05, 0.7, 10);
   geos.push(armGeo, tipGeo);
-
-  const probeAngles = [0.25, Math.PI - 0.25, Math.PI + 0.25, -0.25];
-  for (const ang of probeAngles) {
+  for (const ang of [0.25, Math.PI - 0.25, Math.PI + 0.25, -0.25]) {
     const holder = new Group();
     holder.rotation.y = ang;
-
     const arm = new Mesh(armGeo, siliconMat);
     arm.position.set(3.8, 1.45, 0);
     arm.rotation.z = Math.PI * 0.42;
-
-    const tip = new Mesh(tipGeo, probeMat);
+    const tip = new Mesh(tipGeo, accEmissiveMat);
     tip.position.set(1.05, 0.35, 0);
     tip.rotation.z = Math.PI * 0.85;
-
     holder.add(arm, tip);
     needlesGroup.add(holder);
   }
-  group.add(needlesGroup);
+  probeStation.add(needlesGroup);
+  group.add(probeStation);
+
+  // =========================================================================
+  // 1. x = 24: Moorfield Sputtering System (Cutaway Chamber + Ar+ Plasma Ring)
+  // =========================================================================
+  const sputterGroup = new Group();
+  sputterGroup.position.x = toolX[1];
+
+  const baseGeo = new CylinderGeometry(6.2, 6.5, 1.2, 32);
+  const jarGeo = new CylinderGeometry(5.6, 5.6, 8.0, 32, 1, true);
+  const jarEdges = new EdgesGeometry(jarGeo);
+  const chuckGeo = new CylinderGeometry(3.4, 3.4, 0.4, 32);
+  const targetGeo = new CylinderGeometry(2.2, 2.2, 0.4, 32);
+  const plasmaGeo = new TorusGeometry(1.8, 0.22, 12, 36);
+  geos.push(baseGeo, jarGeo, jarEdges, chuckGeo, targetGeo, plasmaGeo);
+
+  const sBase = new Mesh(baseGeo, siliconMat);
+  sBase.position.y = -3.4;
+  const sJar = new Mesh(jarGeo, glassMat);
+  sJar.position.y = 1.2;
+  const sJarLines = new LineSegments(jarEdges, edgeMat);
+  sJarLines.position.y = 1.2;
+
+  const sChuck = new Mesh(chuckGeo, waferMat);
+  sChuck.position.y = -2.0;
+  const sTarget = new Mesh(targetGeo, goldMat);
+  sTarget.position.y = 4.4;
+  const sPlasma = new Mesh(plasmaGeo, accEmissiveMat);
+  sPlasma.rotation.x = Math.PI / 2;
+  sPlasma.position.y = 3.8;
+  sputterGroup.add(sBase, sJar, sJarLines, sChuck, sTarget, sPlasma);
+
+  const atomGeo = new SphereGeometry(0.09, 6, 6);
+  geos.push(atomGeo);
+  const atomCount = 36;
+  const sputterAtoms = new InstancedMesh(atomGeo, accEmissiveMat, atomCount);
+  sputterGroup.add(sputterAtoms);
+  group.add(sputterGroup);
+
+  // =========================================================================
+  // 2. x = 48: Moorfield E-Beam Evaporator (270 deg E-Beam Arc + Vapor Cone)
+  // =========================================================================
+  const ebeamGroup = new Group();
+  ebeamGroup.position.x = toolX[2];
+
+  const eChamberGeo = new CylinderGeometry(5.8, 5.8, 9.0, 32, 1, true);
+  const eChamberEdges = new EdgesGeometry(eChamberGeo);
+  const hearthGeo = new CylinderGeometry(1.4, 1.6, 0.8, 24);
+  const domeGeo = new CylinderGeometry(4.2, 4.8, 1.0, 32);
+  const eBeamCurve = new CatmullRomCurve3([
+    new Vector3(-2.6, -2.5, 0),
+    new Vector3(-2.2, -1.1, 0),
+    new Vector3(-0.9, -0.6, 0),
+    new Vector3(0.0, -2.1, 0),
+  ]);
+  const eBeamArcGeo = new TubeGeometry(eBeamCurve, 24, 0.11, 8, false);
+  const vaporConeGeo = new ConeGeometry(3.8, 5.4, 24, 1, true);
+  geos.push(eChamberGeo, eChamberEdges, hearthGeo, domeGeo, eBeamArcGeo, vaporConeGeo);
+
+  const eChamber = new Mesh(eChamberGeo, glassMat);
+  eChamber.position.y = 1.0;
+  const eLines = new LineSegments(eChamberEdges, edgeMat);
+  eLines.position.y = 1.0;
+  const eBase = new Mesh(baseGeo, siliconMat);
+  eBase.position.y = -3.8;
+  const eHearth = new Mesh(hearthGeo, goldMat);
+  eHearth.position.y = -2.6;
+  const eDome = new Mesh(domeGeo, waferMat);
+  eDome.position.y = 4.4;
+  const eArc = new Mesh(eBeamArcGeo, accEmissiveMat);
+  const vaporCone = new Mesh(vaporConeGeo, glassMat);
+  vaporCone.rotation.x = Math.PI;
+  vaporCone.position.y = 0.8;
+
+  ebeamGroup.add(eBase, eChamber, eLines, eHearth, eDome, eArc, vaporCone);
+  group.add(ebeamGroup);
+
+  const dummy = new Matrix4();
 
   return {
     group,
-    update(progress: number) {
-      const lift = Math.max(0, 1 - progress * 1.4) * 0.8;
+    toolX,
+    update(act4Progress: number, timeSec: number) {
+      const lift = Math.max(0, 1 - act4Progress * 2.5) * 0.8;
       needlesGroup.position.y = lift;
-      group.rotation.y = progress * 0.32;
+      probeStation.rotation.y = act4Progress * 0.3;
+
+      // Animate Moorfield Sputter chuck & descending atoms
+      sChuck.rotation.y = timeSec * 0.8;
+      sPlasma.scale.setScalar(0.95 + 0.08 * Math.sin(timeSec * 6));
+      for (let i = 0; i < atomCount; i++) {
+        const fall = ((timeSec * 1.4 + i / atomCount) % 1);
+        const ang = i * 2.1 + timeSec * 0.6;
+        const rad = 0.6 + fall * 2.2;
+        dummy.makeTranslation(Math.cos(ang) * rad, 3.8 - fall * 5.6, Math.sin(ang) * rad);
+        sputterAtoms.setMatrixAt(i, dummy);
+      }
+      sputterAtoms.instanceMatrix.needsUpdate = true;
+
+      // Animate Moorfield E-Beam planetary dome
+      eDome.rotation.y = -timeSec * 0.5;
     },
     setTheme(t: ThemeTokens) {
       siliconMat.color.set(t.surface);
       waferMat.color.set(t.minor);
-      probeMat.color.set(t.acc);
-      probeMat.emissive.set(t.acc);
+      glassMat.color.set(t.minor);
+      accEmissiveMat.color.set(t.acc);
+      accEmissiveMat.emissive.set(t.acc);
       edgeMat.color.set(t.ink);
     },
     dispose() {

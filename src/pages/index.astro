@@ -8,187 +8,194 @@ import Scope from '../components/Scope.astro';
   title="MATIS Lab — IIT Madras"
   description="Materials and Advanced Technologies for Integrated Systems (MATIS), Dept. of Electrical Engineering, IIT Madras."
 >
-  <!-- Persistent Opening Canvas (Act 0 DBM breakdown -> Act I filament under MATIS Lab) -->
+  <!-- Persistent Opening Canvas (Act 0 DBM breakdown -> Act I horizontal filament under MATIS) -->
   <canvas class="opening-canvas" data-opening-canvas aria-hidden="true"></canvas>
 
-  <!-- Act 0: Electroforming HUD (visible immediately before first paint; inline check prevents flash) -->
-  <section id="act-0" class="loader-overlay" data-loader-hud aria-label="Electroforming loader">
+  <!-- Act 0: True Loading Buffer (visible immediately; rest of page hidden until SET) -->
+  <section id="act-0" class="loader-overlay" data-loader-hud aria-label="Electroforming loading buffer">
     <div class="loader-hud container">
       <div class="loader-top telemetry">
-        <span>TE · TiN  +V</span>
-        <span data-loader-status>ELECTROFORMING · RAMPING</span>
-        <span>GND  BE · Pt</span>
+        <span>TE · TiN (+V)</span>
+        <span data-loader-status>ELECTROFORMING · DIELECTRIC BREAKDOWN</span>
+        <span data-loader-pct class="num">0%</span>
       </div>
       <div class="loader-spacer"></div>
-      <div class="loader-bottom">
-        <div class="telemetry">
-          <span data-loader-voltage>V_FORM +0.00 V</span>
-          <span> · </span>
-          <span data-loader-current>I_PRE = 0.0 µA</span>
-        </div>
-        <button type="button" class="btn-hairline" data-loader-skip>Skip intro ↓</button>
+      <div class="loader-bottom telemetry">
+        <span>BE · Pt (GND)</span>
+        <span data-loader-voltage class="num">V_FORM +0.00 V · I_CC 100 µA</span>
       </div>
     </div>
   </section>
-  <script is:inline>
-    (function () {
-      try {
-        var el = document.getElementById('act-0');
-        var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var replay = window.location.search.indexOf('replay=1') !== -1;
-        var seen = sessionStorage.getItem('matis-intro-seen') === '1';
-        if (el && (reduced || (seen && !replay))) {
-          el.hidden = true;
-        }
-      } catch (e) {}
-    })();
-  </script>
 
   <!-- Debug overlay (toggle with 'D' key) -->
   <div id="matis-debug" class="debug-overlay t-mono" hidden aria-live="polite"></div>
 
-  <!-- Zeiss-style dynamic scale bar -->
-  <div class="scale-hud telemetry rule-box" data-scale-bar aria-live="polite">SCALE · 50 NM</div>
+  <div id="page-shell" class="page-shell" data-page-shell>
+    <script is:inline>
+      (function () {
+        try {
+          var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var replay = window.location.search.indexOf('replay=1') !== -1;
+          var seen = sessionStorage.getItem('matis-intro-seen') === '1';
+          if (reduced || (seen && !replay)) {
+            document.getElementById('act-0').hidden = true;
+            document.getElementById('page-shell').classList.add('is-ready');
+          }
+        } catch (e) {}
+      })();
+    </script>
 
-  <Rail />
+    <!-- Zeiss-style dynamic scale bar -->
+    <div class="scale-hud telemetry rule-box" data-scale-bar aria-live="polite">SCALE · 50 NM</div>
 
-  <!-- Act I: Hero (100svh, pure DOM LCP + live filament baseline handoff) -->
-  <section id="act-1" class="hero container">
-    <div class="hero-top telemetry">
-      <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
-      <a href="#act-5" class="btn-hairline">Skip to index ↓</a>
-    </div>
+    <Rail />
 
-    <div class="hero-center">
-      <h1 class="t-display" data-hero-title>MATIS <em>Lab</em></h1>
-      <div class="hero-filament-slot" aria-hidden="true"></div>
-      <p class="hero-subtitle">
-        Materials and Advanced Technologies for Integrated Systems — compact models, EDA guides, and neuromorphic hardware research.
-      </p>
-    </div>
+    <!-- Act I: Hero (100svh, MATIS SVG stroke-write above filament, full form below) -->
+    <section id="act-1" class="hero container">
+      <div class="hero-top telemetry">
+        <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
+        <a href="#act-5" class="btn-hairline">Skip to index ↓</a>
+      </div>
 
-    <div class="hero-baseline rule-t">
-      <span class="telemetry">01 / FILAMENT BASELINE · SCROLL TO PULL BACK</span>
-      <span class="telemetry">NM → µM → MM → CM</span>
-    </div>
-  </section>
-
-  <!-- Persistent WebGL / 2D Canvas Zone (Acts II to IV) -->
-  <div class="scene-zone" data-scene-zone>
-    <canvas class="scene-canvas" data-scene-canvas aria-label="Device-to-bench pullback visualization"></canvas>
-
-    <!-- Act II: Compact-model chapters (sticky) -->
-    <section id="act-2" class="act-sticky act-2">
-      <div class="sticky-frame container">
-        <div class="act-panel rule-box">
-          <p class="telemetry" data-act2-tag>02 / COMPACT-MODEL CHAPTERS</p>
-          <h2 class="t-section" data-act2-title>Device Physics &amp; Fitted Models</h2>
-          <p class="act-copy" data-act2-desc>
-            Data-driven chapters from <code>public/data/devices.json</code>. Scrub horizontally to probe I–V states.
-          </p>
-          <div class="ch-tabs" role="group" aria-label="Act II device chapters">
-            <button type="button" class="btn-hairline ch-btn active" data-ch-btn="0">01 2D FET</button>
-            <button type="button" class="btn-hairline ch-btn" data-ch-btn="1">02 Diffusive</button>
-            <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 HfOₓ RRAM</button>
-          </div>
-          <Scope />
-          <div class="panel-actions">
-            <a href="/models/hfox-rram-ref" class="btn-hairline">Open compact model datasheet →</a>
-          </div>
+      <div class="hero-center">
+        <div class="matis-wordmark-wrap" data-hero-title-slot>
+          <svg
+            viewBox="0 0 640 130"
+            class="matis-write-svg"
+            data-hero-svg
+            role="img"
+            aria-label="MATIS"
+          >
+            <text x="0" y="106" class="matis-stroke-text">MATIS</text>
+          </svg>
         </div>
+        <div class="hero-filament-slot" aria-hidden="true"></div>
+        <p class="hero-fullform">
+          Materials and Advanced Technologies for Integrated Systems
+        </p>
+      </div>
+
+      <div class="hero-baseline rule-t">
+        <span class="telemetry">01 / CONDUCTIVE FILAMENT · SCROLL TO ZOOM</span>
+        <span class="telemetry">NM → µM → MM → CLEANROOM</span>
       </div>
     </section>
 
-    <!-- Act III: Crossbar and living SNN (sticky) -->
-    <section id="act-3" class="act-sticky act-3">
-      <div class="sticky-frame container">
-        <div class="act-panel rule-box">
-          <p class="telemetry">03 / CROSSBAR &amp; LIVING SNN</p>
-          <h2 class="t-section">8 × 5 Isometric Array</h2>
-          <p class="act-copy">
-            Online STDP and leaky integrate-and-fire bitline neurons. Tap a row to send a spike burst.
-          </p>
-          <div class="snn-rows" role="group" aria-label="Crossbar wordline rows">
-            {[0, 1, 2, 3, 4, 5, 6, 7].map((r) => (
-              <button type="button" class="btn-hairline snn-row-btn" data-snn-row={r}>
-                R{r}
-              </button>
-            ))}
-          </div>
-          <div class="snn-actions">
-            <button type="button" class="btn-hairline" data-snn-pulse>Pulse pattern (R0–R3)</button>
-            <button type="button" class="btn-hairline" data-snn-reset>Reset weights</button>
-          </div>
-          <div class="lif-bars" aria-label="Bitline LIF neuron potentials">
-            {[0, 1, 2, 3, 4].map((c) => (
-              <div class="lif-col" data-lif-col={c}>
-                <div class="lif-track"><div class="lif-fill" data-lif-fill={c}></div></div>
-                <span class="telemetry">C{c}</span>
-              </div>
-            ))}
-          </div>
-          <canvas class="snn-raster" data-snn-raster width="380" height="64" aria-label="Wordline spike raster"></canvas>
-        </div>
-      </div>
-    </section>
+    <!-- Persistent WebGL / 2D Canvas Zone (Acts II to IV) -->
+    <div class="scene-zone" data-scene-zone>
+      <canvas class="scene-canvas" data-scene-canvas aria-label="Device-to-cleanroom pullback visualization"></canvas>
 
-    <!-- Act IV: Pullback to the bench (sticky) -->
-    <section id="act-4" class="act-sticky act-4">
-      <div class="sticky-frame container">
-        <div class="act-panel rule-box">
-          <p class="telemetry">04 / PULLBACK TO THE BENCH</p>
-          <h2 class="t-section">Die, Wafer &amp; Probe Station</h2>
-          <p class="act-copy">
-            Cleanroom fabrication · Electrical characterization (I–V / pulsed) · Multi-scale EDA (Verilog-A / ngspice / AI-ML).
-          </p>
+      <!-- Act II: 4-Device Sequence (RRAM -> FeCAP -> MoS2 -> Diffusive) -->
+      <section id="act-2" class="act-sticky act-2">
+        <div class="sticky-frame container">
+          <div class="act-panel rule-box">
+            <p class="telemetry" data-act2-tag>02.1 / FILAMENTARY-RRAM · MODEL</p>
+            <h2 class="t-section act2-title" data-act2-title>TiN / HfOx / Pt Filamentary RRAM</h2>
+            <div class="ch-tabs" role="group" aria-label="Act II device chapters">
+              <button type="button" class="btn-hairline ch-btn active" data-ch-btn="0">01 RRAM</button>
+              <button type="button" class="btn-hairline ch-btn" data-ch-btn="1">02 FeCAP</button>
+              <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 MoS₂</button>
+              <button type="button" class="btn-hairline ch-btn" data-ch-btn="3">04 Diffusive</button>
+            </div>
+            <Scope />
+            <div class="panel-actions">
+              <a href="/models/hfox-rram-ref" class="btn-hairline" data-act2-link>Open Model →</a>
+            </div>
+          </div>
         </div>
+      </section>
+
+      <!-- Act III: 21x7 Neural Crossbar spelling MATIS -->
+      <section id="act-3" class="act-sticky act-3">
+        <div class="sticky-frame container">
+          <div class="act-panel rule-box">
+            <p class="telemetry">03 / 21 × 7 NEURAL CROSSBAR</p>
+            <h2 class="t-section act2-title">Spiking STDP Array</h2>
+            <p class="act-copy">
+              Spikes train online STDP weights across 147 junctions to converge on the <strong>MATIS</strong> conductance pattern.
+            </p>
+            <div class="snn-rows" role="group" aria-label="Crossbar wordline rows">
+              {[0, 1, 2, 3, 4, 5, 6].map((r) => (
+                <button type="button" class="btn-hairline snn-row-btn" data-snn-row={r}>
+                  R{r}
+                </button>
+              ))}
+            </div>
+            <div class="snn-actions">
+              <button type="button" class="btn-hairline" data-snn-pulse>Pulse MATIS pattern</button>
+              <button type="button" class="btn-hairline" data-snn-reset>Reset weights</button>
+            </div>
+            <canvas class="snn-raster" data-snn-raster width="380" height="56" aria-label="Wordline spike raster"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Act IV: 4-Probe Station -> Moorfield Sputtering -> Moorfield E-Beam -->
+      <section id="act-4" class="act-sticky act-4">
+        <div class="sticky-frame container">
+          <div class="act-panel rule-box">
+            <p class="telemetry" data-act4-tag>04.1 / CHARACTERIZATION</p>
+            <h2 class="t-section act2-title" data-act4-title>4-Probe Station &amp; Wafer</h2>
+            <p class="act-copy" data-act4-desc>
+              Quasi-static I–V and pulsed neuromorphic characterization on patterned 100 mm wafers.
+            </p>
+            <div class="panel-actions">
+              <a href="/equipment" class="btn-hairline">Explore Equipment →</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Act V: Directory (static, calm, works with JS disabled) -->
+    <section id="act-5" class="directory container rule-t">
+      <p class="telemetry">05 / DIRECTORY</p>
+      <h2 class="t-section">Resources &amp; Navigation</h2>
+
+      <div class="dir-grid">
+        <a href="/models" class="dir-card rule-box">
+          <span class="telemetry">01</span>
+          <h3>Compact Models</h3>
+          <p>Verilog-A, OSDI/ngspice, and Keysight ADS model datasheets.</p>
+        </a>
+        <a href="/resources" class="dir-card rule-box">
+          <span class="telemetry">02</span>
+          <h3>Guides</h3>
+          <p>Student-facing simulator &amp; OpenVAF/OSDI setup walkthroughs.</p>
+        </a>
+        <a href="/research" class="dir-card rule-box">
+          <span class="telemetry">03</span>
+          <h3>Research</h3>
+          <p>Materials &amp; Devices, Circuits &amp; Systems, Multi-scale modeling.</p>
+        </a>
+        <a href="/equipment" class="dir-card rule-box">
+          <span class="telemetry">04</span>
+          <h3>Equipment</h3>
+          <p>4-Probe Station, Moorfield Sputtering, and Moorfield E-Beam Evaporator.</p>
+        </a>
+        <a
+          href="https://github.com/walislab/fab-recipes"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="dir-card rule-box"
+        >
+          <span class="telemetry">PRIVATE · AUTH</span>
+          <h3>Recipes · auth ↗</h3>
+          <p>Cleanroom travelers, tool SOPs, masks, and metrology (org members).</p>
+        </a>
+        <a
+          href="https://bchakrabarti.wixsite.com/matislab"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="dir-card rule-box"
+        >
+          <span class="telemetry">EXTERNAL</span>
+          <h3>MATIS Lab main site ↗</h3>
+          <p>Main laboratory website at IIT Madras.</p>
+        </a>
       </div>
     </section>
   </div>
-
-  <!-- Act V: Directory (static, calm, works with JS disabled) -->
-  <section id="act-5" class="directory container rule-t">
-    <p class="telemetry">05 / DIRECTORY</p>
-    <h2 class="t-section">Resources &amp; Navigation</h2>
-
-    <div class="dir-grid">
-      <a href="/models" class="dir-card rule-box">
-        <span class="telemetry">01</span>
-        <h3>Compact Models</h3>
-        <p>Verilog-A, OSDI/ngspice, and Keysight ADS model datasheets.</p>
-      </a>
-      <a href="/resources" class="dir-card rule-box">
-        <span class="telemetry">02</span>
-        <h3>Guides</h3>
-        <p>Student-facing simulator &amp; OpenVAF/OSDI setup walkthroughs.</p>
-      </a>
-      <a href="/research" class="dir-card rule-box">
-        <span class="telemetry">03</span>
-        <h3>Research</h3>
-        <p>Materials &amp; Devices, Circuits &amp; Systems, Multi-scale modeling.</p>
-      </a>
-      <a
-        href="https://github.com/walislab/fab-recipes"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="dir-card rule-box"
-      >
-        <span class="telemetry">PRIVATE · AUTH</span>
-        <h3>Recipes · auth ↗</h3>
-        <p>Cleanroom travelers, tool SOPs, masks, and metrology (org members).</p>
-      </a>
-      <a
-        href="https://bchakrabarti.wixsite.com/matislab"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="dir-card rule-box"
-      >
-        <span class="telemetry">EXTERNAL</span>
-        <h3>MATIS Lab main site ↗</h3>
-        <p>Main laboratory website at IIT Madras.</p>
-      </a>
-    </div>
-  </section>
 </BaseLayout>
 
 <script>
@@ -209,6 +216,24 @@ import Scope from '../components/Scope.astro';
   let controller: { snn: CrossbarSNN; dispose: () => void } | null = null;
   let openingCtrl: { replay: () => void; dispose: () => void } | null = null;
   let loadedDevices: LoadedDevice[] = [];
+
+  const ACT4_TOOLS = [
+    {
+      tag: '04.1 / CHARACTERIZATION',
+      title: '4-Probe Station & Wafer',
+      desc: 'Quasi-static I–V and pulsed neuromorphic characterization on patterned 100 mm wafers.',
+    },
+    {
+      tag: '04.2 / DEPOSITION',
+      title: 'Moorfield Sputtering System',
+      desc: 'RF/DC magnetron sputtering of metal electrodes and high-κ / oxide switching layers.',
+    },
+    {
+      tag: '04.3 / DEPOSITION',
+      title: 'Moorfield E-Beam Evaporator',
+      desc: 'High-purity electron-beam evaporation for contact pads, active Ag/Cu electrodes, and gates.',
+    },
+  ];
 
   async function loadAllDevices(): Promise<LoadedDevice[]> {
     try {
@@ -235,13 +260,11 @@ import Scope from '../components/Scope.astro';
 
     const tagEl = document.querySelector('[data-act2-tag]');
     const titleEl = document.querySelector('[data-act2-title]');
-    const descEl = document.querySelector('[data-act2-desc]');
-    if (tagEl) {
-      const kind = dev.data_kind === 'simulated' ? 'SIMULATED REF' : 'MEASURED';
-      tagEl.textContent = `02.${index + 1} / ${dev.family.toUpperCase()} · ${kind}`;
-    }
+    const linkEl = document.querySelector('[data-act2-link]') as HTMLAnchorElement | null;
+    if (tagEl) tagEl.textContent = `02.${index + 1} / ${dev.family.toUpperCase()} · MODEL`;
     if (titleEl) titleEl.textContent = dev.name;
-    if (descEl) descEl.textContent = `Stack: ${dev.stack.join(' / ')} — ${dev.source}.`;
+    if (linkEl) linkEl.href = dev.id === 'hfox-rram' ? '/models/hfox-rram-ref' : '/models';
+
     document.querySelectorAll('[data-ch-btn]').forEach((b) => {
       b.classList.toggle('active', Number((b as HTMLElement).dataset.chBtn) === index);
     });
@@ -250,11 +273,12 @@ import Scope from '../components/Scope.astro';
   async function bootHome() {
     const openingCanvas = document.querySelector('[data-opening-canvas]') as HTMLCanvasElement | null;
     const loaderHud = document.querySelector('[data-loader-hud]') as HTMLElement | null;
-    const skipBtn = document.querySelector('[data-loader-skip]') as HTMLButtonElement | null;
+    const pctEl = document.querySelector('[data-loader-pct]') as HTMLElement | null;
     const statusEl = document.querySelector('[data-loader-status]') as HTMLElement | null;
     const voltageEl = document.querySelector('[data-loader-voltage]') as HTMLElement | null;
-    const currentEl = document.querySelector('[data-loader-current]') as HTMLElement | null;
-    const heroTitleEl = document.querySelector('[data-hero-title]') as HTMLElement | null;
+    const pageShell = document.querySelector('[data-page-shell]') as HTMLElement | null;
+    const heroSvg = document.querySelector('[data-hero-svg]') as SVGSVGElement | null;
+    const heroTitleSlot = document.querySelector('[data-hero-title-slot]') as HTMLElement | null;
     const sceneZone = document.querySelector('[data-scene-zone]') as HTMLElement | null;
     const sceneCanvas = document.querySelector('[data-scene-canvas]') as HTMLCanvasElement | null;
 
@@ -275,15 +299,16 @@ import Scope from '../components/Scope.astro';
             : Promise.resolve()
         : Promise.resolve();
 
-    if (openingCanvas && loaderHud && skipBtn && statusEl && voltageEl && currentEl && heroTitleEl) {
+    if (openingCanvas && loaderHud && pctEl && statusEl && voltageEl && pageShell && heroTitleSlot) {
       openingCtrl = mountOpeningCanvas({
         canvas: openingCanvas,
         hud: loaderHud,
-        skipBtn,
+        pctEl,
         statusEl,
         voltageEl,
-        currentEl,
-        heroTitleEl,
+        pageShell,
+        heroSvg,
+        heroTitleSlot,
         waitForScene: chunkPromise,
       });
     }
@@ -292,17 +317,26 @@ import Scope from '../components/Scope.astro';
       setActiveChapter(e.detail.index);
     }) as EventListener);
 
+    window.addEventListener('matis:act4-tool', ((e: CustomEvent<{ index: number }>) => {
+      const tool = ACT4_TOOLS[e.detail.index];
+      if (!tool) return;
+      const tEl = document.querySelector('[data-act4-tag]');
+      const hEl = document.querySelector('[data-act4-title]');
+      const dEl = document.querySelector('[data-act4-desc]');
+      if (tEl) tEl.textContent = tool.tag;
+      if (hEl) hEl.textContent = tool.title;
+      if (dEl) dEl.textContent = tool.desc;
+    }) as EventListener);
+
     document.querySelectorAll('[data-ch-btn]').forEach((btn) => {
       btn.addEventListener('click', () => {
         setActiveChapter(Number((btn as HTMLElement).dataset.chBtn));
       });
     });
 
-    // SNN Controls + Spike Raster
     document.querySelectorAll('[data-snn-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const row = Number((btn as HTMLElement).dataset.snnRow);
-        controller?.snn.injectRowBurst(row);
+        controller?.snn.injectRowBurst(Number((btn as HTMLElement).dataset.snnRow));
       });
     });
     document.querySelector('[data-snn-pulse]')?.addEventListener('click', () => {
@@ -324,27 +358,15 @@ import Scope from '../components/Scope.astro';
 
       const hist = e.detail.snn.raster;
       const dx = w / 64;
-      const dy = h / 8;
+      const dy = h / 7;
       rCtx.fillStyle = t.acc;
       for (let x = 0; x < hist.length; x++) {
         for (const row of hist[x]) {
           rCtx.fillRect(x * dx, row * dy + 1, Math.max(2, dx - 1), Math.max(2, dy - 2));
         }
       }
-
-      const pots = e.detail.snn.potentials;
-      const spikes = e.detail.snn.colSpikes;
-      for (let c = 0; c < pots.length; c++) {
-        const fill = document.querySelector(`[data-lif-fill="${c}"]`) as HTMLElement | null;
-        if (fill) {
-          const pct = Math.min(100, Math.max(4, Math.round((pots[c] / 0.9) * 100)));
-          fill.style.width = `${pct}%`;
-          fill.style.backgroundColor = spikes[c] ? 'var(--acc)' : 'var(--ink)';
-        }
-      }
     }) as EventListener);
 
-    // Debug overlay toggle ('D')
     const debugEl = document.getElementById('matis-debug');
     window.addEventListener('keydown', (e) => {
       if (e.key === 'd' || e.key === 'D') {
@@ -369,6 +391,16 @@ import Scope from '../components/Scope.astro';
 </script>
 
 <style>
+  .page-shell {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 420ms var(--ease-ui);
+  }
+  .page-shell.is-ready {
+    visibility: visible;
+    opacity: 1;
+  }
+
   .opening-canvas {
     position: fixed;
     inset: 0;
@@ -389,17 +421,11 @@ import Scope from '../components/Scope.astro';
   .loader-overlay[hidden] {
     display: none;
   }
-  .loader-overlay [data-loader-skip] {
-    pointer-events: auto;
-  }
-  .loader-spacer {
-    flex: 1;
-  }
   .loader-hud {
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    height: min(76vh, 520px);
+    height: min(82vh, 580px);
     justify-content: space-between;
   }
   .loader-top,
@@ -409,11 +435,8 @@ import Scope from '../components/Scope.astro';
     align-items: center;
     gap: 1rem;
   }
-  .loader-canvas {
-    width: 100%;
+  .loader-spacer {
     flex: 1;
-    border-top: 1px solid var(--major);
-    border-bottom: 1px solid var(--major);
   }
 
   .debug-overlay {
@@ -450,21 +473,47 @@ import Scope from '../components/Scope.astro';
     flex-wrap: wrap;
   }
   .hero-center {
-    padding-block: 2rem;
+    padding-block: 1.5rem;
   }
-  .hero-subtitle {
-    max-width: 58ch;
-    color: var(--mute);
-    margin-top: 1.25rem;
+  .matis-wordmark-wrap {
+    max-width: 680px;
   }
+  .matis-write-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .matis-stroke-text {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: 112px;
+    letter-spacing: 0.04em;
+    fill: transparent;
+    stroke: var(--ink);
+    stroke-width: 1.4px;
+    stroke-dasharray: 640;
+    stroke-dashoffset: 640;
+    transition: stroke-dashoffset 1100ms var(--ease-ui), fill 600ms var(--ease-ui) 650ms;
+  }
+  .matis-write-svg.is-writing .matis-stroke-text {
+    stroke-dashoffset: 0;
+    fill: var(--ink);
+  }
+
   .hero-filament-slot {
     height: 64px;
-    margin-block: 0.75rem 0.25rem;
+    margin-block: 0.35rem 0.5rem;
+  }
+  .hero-fullform {
+    max-width: 58ch;
+    color: var(--mute);
+    margin: 0;
+    font-size: 1.15rem;
   }
   .hero-baseline {
     display: flex;
     justify-content: space-between;
-    padding-top: 0.45rem;
+    padding-top: 0.65rem;
     gap: 1rem;
     flex-wrap: wrap;
   }
@@ -485,8 +534,8 @@ import Scope from '../components/Scope.astro';
     z-index: 2;
   }
   .act-2 { min-height: 360vh; }
-  .act-3 { min-height: 280vh; }
-  .act-4 { min-height: 220vh; }
+  .act-3 { min-height: 240vh; }
+  .act-4 { min-height: 280vh; }
 
   .sticky-frame {
     position: sticky;
@@ -494,13 +543,17 @@ import Scope from '../components/Scope.astro';
     padding-block: 2rem;
   }
   .act-panel {
-    max-width: 560px;
+    max-width: 540px;
     padding: 1.5rem;
     background: color-mix(in srgb, var(--surface) 92%, transparent);
   }
+  .act2-title {
+    font-size: clamp(26px, 3.6vw, 40px);
+    margin-bottom: 0.75rem;
+  }
   .act-copy {
     color: var(--mute);
-    margin: 0.75rem 0 1rem 0;
+    margin: 0.5rem 0 1rem 0;
   }
   .panel-actions {
     margin-top: 1rem;
@@ -514,28 +567,6 @@ import Scope from '../components/Scope.astro';
   .ch-btn.active {
     border-color: var(--acc);
     color: var(--acc);
-  }
-  .lif-bars {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0.5rem;
-    margin-bottom: 0.65rem;
-  }
-  .lif-col {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-  .lif-track {
-    height: 6px;
-    background: var(--paper);
-    border: 1px solid var(--major);
-  }
-  .lif-fill {
-    height: 100%;
-    width: 6%;
-    background: var(--ink);
-    transition: width 80ms linear;
   }
   .snn-rows {
     display: flex;

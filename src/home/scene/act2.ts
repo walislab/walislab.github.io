@@ -3,6 +3,8 @@ import {
   BufferGeometry,
   CatmullRomCurve3,
   Color,
+  ConeGeometry,
+  CylinderGeometry,
   EdgesGeometry,
   ExtrudeGeometry,
   Group,
@@ -13,17 +15,17 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  Quaternion,
   Shape,
   SphereGeometry,
-  TubeGeometry,
   Vector3,
 } from 'three';
 import type { ThemeTokens } from '../tokens';
 
 export interface Act2DeviceRig {
   group: Group;
-  chapterX: [number, number, number];
-  update: (localProgress: number, stateFrac: number) => void;
+  chapterX: [number, number, number, number];
+  update: (act2Progress: number, stateFrac: number) => void;
   setTheme: (tokens: ThemeTokens) => void;
   dispose: () => void;
 }
@@ -51,14 +53,15 @@ function createChamferedPlate(w: number, h: number, d: number, bevel = 0.035): E
 }
 
 /**
- * Act II Multi-Chapter Sculpted PBR Device Stacks:
- *  x = -10 -> 2D MoS2 / HfO2 FET (chamfered metallic contacts + physical glass + drifting electrons)
- *  x =  -5 -> Ag / SiOx / Pt Diffusive Memristor (chamfered plates + physical SiOx + Ag+ nanoparticles)
- *  x =   0 -> TiN / HfOx / Pt Filamentary RRAM (chamfered TiN/Pt + dendritic TubeGeometry + oxygen vacancies)
+ * Act II 4-Device Sequence across the wafer:
+ *  x = -15 -> HfOx RRAM (starts with NO filament, forms TE -> BE as you scroll)
+ *  x = -10 -> FeCAP (HZO ferroelectric dipole array flipping polarization)
+ *  x =  -5 -> MoS2 2D FET (hexagonal honeycomb lattice + drifting electrons)
+ *  x =   0 -> Ag/SiOx Diffusive Memristor (hands off into 21x7 Neural Crossbar)
  */
 export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
   const group = new Group();
-  const chapterX: [number, number, number] = [-10, -5, 0];
+  const chapterX: [number, number, number, number] = [-15, -10, -5, 0];
   const geos: BufferGeometry[] = [];
   const mats: Array<MeshStandardMaterial | MeshPhysicalMaterial | LineBasicMaterial> = [];
 
@@ -72,9 +75,8 @@ export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
     metalness: 0.05,
     roughness: 0.08,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.28,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.1,
     depthWrite: false,
   });
   const edgeMat = new LineBasicMaterial({ color: new Color(tokens.ink), transparent: true, opacity: 0.45 });
@@ -86,7 +88,7 @@ export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
   });
   mats.push(metalMat, glassMat, edgeMat, emissiveMat);
 
-  function addPlate(
+  function makePlate(
     parent: Group,
     w: number,
     h: number,
@@ -96,49 +98,98 @@ export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
     z: number,
     mat: MeshStandardMaterial | MeshPhysicalMaterial,
     chamfer = true
-  ) {
+  ): Group {
+    const holder = new Group();
+    holder.position.set(x, y, z);
     const geo = chamfer ? createChamferedPlate(w, h, d) : new BoxGeometry(w, h, d);
     const edges = new EdgesGeometry(geo, 22);
     geos.push(geo, edges);
-    const mesh = new Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    const lines = new LineSegments(edges, edgeMat);
-    lines.position.set(x, y, z);
-    parent.add(mesh, lines);
+    holder.add(new Mesh(geo, mat), new LineSegments(edges, edgeMat));
+    parent.add(holder);
+    return holder;
   }
 
   const dummy = new Matrix4();
+  const quat = new Quaternion();
+  const upVec = new Vector3(0, 1, 0);
 
-  // --- Chapter 0 (x = -10): 2D MoS2 / HfO2 Dual-Gate FET ---
-  const fetGroup = new Group();
-  fetGroup.position.x = chapterX[0];
-  addPlate(fetGroup, 2.8, 0.24, 2.0, 0, -0.52, 0, metalMat);
-  addPlate(fetGroup, 2.75, 0.34, 1.95, 0, -0.22, 0, glassMat, false);
-  addPlate(fetGroup, 2.7, 0.05, 1.8, 0, 0.0, 0, emissiveMat, false);
-  addPlate(fetGroup, 0.45, 0.24, 1.8, -1.15, 0.15, 0, metalMat);
-  addPlate(fetGroup, 0.45, 0.24, 1.8, 1.15, 0.15, 0, metalMat);
-  addPlate(fetGroup, 1.2, 0.24, 1.8, 0, 0.25, 0, metalMat);
+  // --- 0. x = -15: HfOx RRAM (no filament initially; grows TE -> BE as you scroll) ---
+  const rramGroup = new Group();
+  rramGroup.position.x = chapterX[0];
+  const rramBE = makePlate(rramGroup, 2.1, 0.24, 2.1, 0, -0.46, 0, metalMat);
+  makePlate(rramGroup, 2.05, 0.6, 2.05, 0, 0.0, 0, glassMat, false);
+  const rramTE = makePlate(rramGroup, 2.1, 0.24, 2.1, 0, 0.46, 0, metalMat);
 
-  const eGeo = new SphereGeometry(0.045, 10, 10);
+  const trunkPts = [
+    new Vector3(0, 0.34, 0),
+    new Vector3(0.07, 0.18, -0.04),
+    new Vector3(-0.06, 0.02, 0.05),
+    new Vector3(0.04, -0.14, -0.03),
+    new Vector3(0, -0.34, 0),
+  ];
+  const trunkCurve = new CatmullRomCurve3(trunkPts);
+  const filSegments = 16;
+  const filGeo = new SphereGeometry(0.052, 8, 8);
+  geos.push(filGeo);
+  const rramFilament = new InstancedMesh(filGeo, emissiveMat, filSegments);
+  rramGroup.add(rramFilament);
+  group.add(rramGroup);
+
+  // --- 1. x = -10: FeCAP (Ferroelectric HZO Capacitor with flipping 3D dipoles) ---
+  const fecapGroup = new Group();
+  fecapGroup.position.x = chapterX[1];
+  const feBE = makePlate(fecapGroup, 2.2, 0.24, 2.2, 0, -0.46, 0, metalMat);
+  makePlate(fecapGroup, 2.15, 0.58, 2.15, 0, 0.0, 0, glassMat, false);
+  const feTE = makePlate(fecapGroup, 2.2, 0.24, 2.2, 0, 0.46, 0, metalMat);
+
+  const dipoleGeo = new ConeGeometry(0.055, 0.24, 8);
+  geos.push(dipoleGeo);
+  const dipoleCount = 16;
+  const dipoles = new InstancedMesh(dipoleGeo, emissiveMat, dipoleCount);
+  fecapGroup.add(dipoles);
+  group.add(fecapGroup);
+
+  // --- 2. x = -5: MoS2 2D FET (hexagonal honeycomb lattice + drifting electrons) ---
+  const mosGroup = new Group();
+  mosGroup.position.x = chapterX[2];
+  makePlate(mosGroup, 2.8, 0.22, 2.0, 0, -0.52, 0, metalMat);
+  makePlate(mosGroup, 2.75, 0.32, 1.95, 0, -0.22, 0, glassMat, false);
+  makePlate(mosGroup, 0.45, 0.24, 1.8, -1.15, 0.15, 0, metalMat);
+  makePlate(mosGroup, 0.45, 0.24, 1.8, 1.15, 0.15, 0, metalMat);
+  const mosGate = makePlate(mosGroup, 1.2, 0.22, 1.8, 0, 0.26, 0, metalMat);
+
+  const hexGeo = new CylinderGeometry(0.08, 0.08, 0.04, 6);
+  geos.push(hexGeo);
+  const hexPositions: Array<[number, number]> = [];
+  for (let ix = -5; ix <= 5; ix++) {
+    for (let iz = -3; iz <= 3; iz++) {
+      hexPositions.push([ix * 0.22 + (iz % 2) * 0.11, iz * 0.22]);
+    }
+  }
+  const hexLattice = new InstancedMesh(hexGeo, emissiveMat, hexPositions.length);
+  hexPositions.forEach(([hx, hz], idx) => {
+    dummy.makeTranslation(hx, 0.0, hz);
+    hexLattice.setMatrixAt(idx, dummy);
+  });
+  hexLattice.instanceMatrix.needsUpdate = true;
+  mosGroup.add(hexLattice);
+
+  const eGeo = new SphereGeometry(0.045, 8, 8);
   geos.push(eGeo);
-  const eCount = 32;
+  const eCount = 24;
   const electrons = new InstancedMesh(eGeo, emissiveMat, eCount);
-  const eSeeds = Array.from({ length: eCount }, (_, i) => ({
-    x: -1.1 + (i / eCount) * 2.2,
-    z: Math.sin(i * 5.7) * 0.72,
-  }));
-  fetGroup.add(electrons);
-  group.add(fetGroup);
+  mosGroup.add(electrons);
+  group.add(mosGroup);
 
-  // --- Chapter 1 (x = -5): Ag / SiOx / Pt Diffusive Memristor ---
+  // --- 3. x = 0: Ag/SiOx Diffusive Memristor (hands off into 21x7 Crossbar) ---
   const diffGroup = new Group();
-  diffGroup.position.x = chapterX[1];
-  addPlate(diffGroup, 2.2, 0.24, 2.2, 0, -0.48, 0, metalMat);
-  addPlate(diffGroup, 2.15, 0.62, 2.15, 0, 0.0, 0, glassMat, false);
-  addPlate(diffGroup, 2.2, 0.24, 2.2, 0, 0.48, 0, metalMat);
+  diffGroup.position.x = chapterX[3];
+  const diffBE = makePlate(diffGroup, 2.1, 0.24, 2.1, 0, -0.46, 0, metalMat);
+  makePlate(diffGroup, 2.05, 0.6, 2.05, 0, 0.0, 0, glassMat, false);
+  const diffTE = makePlate(diffGroup, 2.1, 0.24, 2.1, 0, 0.46, 0, metalMat);
 
   const npCount = 28;
-  const npGeo = new SphereGeometry(0.055, 12, 12);
+  const npGeo = new SphereGeometry(0.055, 10, 10);
   geos.push(npGeo);
   const nanoparticles = new InstancedMesh(npGeo, emissiveMat, npCount);
   const npSeeds = Array.from({ length: npCount }, (_, i) => ({
@@ -149,85 +200,72 @@ export function createAct2DeviceRig(tokens: ThemeTokens): Act2DeviceRig {
   diffGroup.add(nanoparticles);
   group.add(diffGroup);
 
-  // --- Chapter 2 (x = 0): TiN / HfOx / Pt Filamentary RRAM ---
-  const rramGroup = new Group();
-  rramGroup.position.x = chapterX[2];
-  addPlate(rramGroup, 2.1, 0.24, 2.1, 0, -0.46, 0, metalMat);
-  addPlate(rramGroup, 2.05, 0.6, 2.05, 0, 0.0, 0, glassMat, false);
-  addPlate(rramGroup, 2.1, 0.24, 2.1, 0, 0.46, 0, metalMat);
-
-  const dendriteGroup = new Group();
-  const trunkPts = [
-    new Vector3(0, 0.32, 0),
-    new Vector3(0.07, 0.18, -0.04),
-    new Vector3(-0.06, 0.04, 0.05),
-    new Vector3(0.04, -0.12, -0.03),
-    new Vector3(0, -0.32, 0),
-  ];
-  const trunkCurve = new CatmullRomCurve3(trunkPts);
-  const trunkGeo = new TubeGeometry(trunkCurve, 28, 0.05, 10, false);
-  geos.push(trunkGeo);
-  dendriteGroup.add(new Mesh(trunkGeo, emissiveMat));
-
-  const branchDefs = [
-    [new Vector3(0.04, 0.18, -0.04), new Vector3(0.28, 0.08, 0.14), new Vector3(0.42, -0.02, 0.22)],
-    [new Vector3(-0.03, 0.08, 0.02), new Vector3(-0.26, -0.02, -0.16), new Vector3(-0.38, -0.12, -0.24)],
-    [new Vector3(0.02, -0.04, 0.03), new Vector3(0.22, -0.16, -0.18), new Vector3(0.32, -0.24, -0.26)],
-    [new Vector3(-0.02, 0.14, 0.01), new Vector3(-0.22, 0.05, 0.2), new Vector3(-0.34, -0.04, 0.28)],
-    [new Vector3(0.03, -0.12, -0.02), new Vector3(0.18, -0.22, 0.16)],
-  ];
-  for (const pts of branchDefs) {
-    const curve = new CatmullRomCurve3(pts);
-    const bGeo = new TubeGeometry(curve, 14, 0.026, 8, false);
-    geos.push(bGeo);
-    dendriteGroup.add(new Mesh(bGeo, emissiveMat));
-  }
-  rramGroup.add(dendriteGroup);
-
-  const vacCount = 24;
-  const vacGeo = new SphereGeometry(0.036, 10, 10);
-  geos.push(vacGeo);
-  const vacancies = new InstancedMesh(vacGeo, emissiveMat, vacCount);
-  rramGroup.add(vacancies);
-  group.add(rramGroup);
-
   return {
     group,
     chapterX,
-    update(localProgress: number, stateFrac: number) {
-      const speed = 0.4 + stateFrac * 1.2;
+    update(act2Progress: number, stateFrac: number) {
+      // Exploded-view subtle lift when active
+      const explode0 = Math.sin(Math.min(1, act2Progress * 4) * Math.PI) * 0.16;
+      rramTE.position.y = 0.46 + explode0;
+      rramBE.position.y = -0.46 - explode0;
+
+      // 0. RRAM filament grows from TE (u=0) -> BE (u=1) as you scroll into Act II
+      const growth = Math.min(1, Math.max(0, (act2Progress - 0.03) / 0.18));
+      for (let i = 0; i < filSegments; i++) {
+        const u = i / (filSegments - 1);
+        if (u <= growth) {
+          const pt = trunkCurve.getPointAt(u);
+          const s = 0.7 + 0.5 * stateFrac;
+          dummy.makeScale(s, s, s);
+          dummy.setPosition(pt.x, pt.y, pt.z);
+        } else {
+          dummy.makeScale(0.001, 0.001, 0.001);
+          dummy.setPosition(0, -50, 0);
+        }
+        rramFilament.setMatrixAt(i, dummy);
+      }
+      rramFilament.instanceMatrix.needsUpdate = true;
+
+      // 1. FeCAP dipoles flip polarization with scrub/scroll
+      const feLocal = Math.min(1, Math.max(0, (act2Progress - 0.25) / 0.25));
+      feTE.position.y = 0.46 + Math.sin(feLocal * Math.PI) * 0.16;
+      feBE.position.y = -0.46 - Math.sin(feLocal * Math.PI) * 0.16;
+      const flip = stateFrac > 0.5 ? 0 : Math.PI;
+      quat.setFromAxisAngle(new Vector3(1, 0, 0), flip);
+      let dIdx = 0;
+      for (let ix = -1.5; ix <= 1.5; ix += 1) {
+        for (let iz = -1.5; iz <= 1.5; iz += 1) {
+          dummy.compose(new Vector3(ix * 0.42, 0, iz * 0.42), quat, new Vector3(1, 1, 1));
+          dipoles.setMatrixAt(dIdx++, dummy);
+        }
+      }
+      dipoles.instanceMatrix.needsUpdate = true;
+
+      // 2. MoS2 drifting electrons
+      const mosLocal = Math.min(1, Math.max(0, (act2Progress - 0.5) / 0.25));
+      mosGate.position.y = 0.26 + Math.sin(mosLocal * Math.PI) * 0.14;
       for (let i = 0; i < eCount; i++) {
-        const s = eSeeds[i];
-        const x = ((s.x + localProgress * 6 * speed + 1.1) % 2.2) - 1.1;
-        dummy.makeTranslation(x, 0.03, s.z);
+        const x = (((i / eCount) * 2.2 + act2Progress * 8) % 2.2) - 1.1;
+        const z = Math.sin(i * 3.1) * 0.65;
+        dummy.makeTranslation(x, 0.04, z);
         electrons.setMatrixAt(i, dummy);
       }
       electrons.instanceMatrix.needsUpdate = true;
 
+      // 3. Diffusive Ag+ nanoparticles
+      const diffLocal = Math.min(1, Math.max(0, (act2Progress - 0.75) / 0.25));
+      diffTE.position.y = 0.46 + Math.sin(diffLocal * Math.PI) * 0.14;
+      diffBE.position.y = -0.46 - Math.sin(diffLocal * Math.PI) * 0.14;
       for (let i = 0; i < npCount; i++) {
         const s = npSeeds[i];
-        const bridge = Math.sin((localProgress * 3 + s.phase) * Math.PI);
-        const y = 0.25 - (0.14 + stateFrac * 0.46) * Math.abs(bridge);
-        dummy.makeTranslation(s.x * (1 - stateFrac * 0.5), y, s.z * (1 - stateFrac * 0.5));
+        const bridge = Math.sin((act2Progress * 5 + s.phase) * Math.PI);
+        const y = 0.24 - (0.14 + stateFrac * 0.44) * Math.abs(bridge);
+        dummy.makeTranslation(s.x * (1 - stateFrac * 0.4), y, s.z * (1 - stateFrac * 0.4));
         nanoparticles.setMatrixAt(i, dummy);
       }
       nanoparticles.instanceMatrix.needsUpdate = true;
 
-      const fScale = 0.55 + stateFrac * 0.7;
-      dendriteGroup.scale.set(fScale, 1, fScale);
-      for (let i = 0; i < vacCount; i++) {
-        const u = (i / vacCount + localProgress * 1.8) % 1;
-        const pt = trunkCurve.getPointAt(u);
-        const pulse = 0.8 + 0.4 * Math.sin(localProgress * 18 + i);
-        dummy.makeScale(pulse, pulse, pulse);
-        dummy.setPosition(
-          pt.x * fScale + Math.sin(i * 2.1) * 0.06,
-          pt.y,
-          pt.z * fScale + Math.cos(i * 1.7) * 0.06
-        );
-        vacancies.setMatrixAt(i, dummy);
-      }
-      vacancies.instanceMatrix.needsUpdate = true;
+      void upVec;
     },
     setTheme(t: ThemeTokens) {
       metalMat.color.set(t.surface);

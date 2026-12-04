@@ -1,11 +1,24 @@
 /**
- * Pure JS 8x5 Crossbar Spiking Neural Network (Section 5, Act III)
- * Renderer-independent so T3/T2 (WebGL), T1 (2D Canvas), and T0 reuse the same dynamics.
+ * Pure JS 7x21 Crossbar Spiking Neural Network
+ * Trains online STDP and converges conductance weights to spell "MATIS".
  */
-export const SNN_ROWS = 8;
-export const SNN_COLS = 5;
+export const SNN_ROWS = 7;
+export const SNN_COLS = 21;
 export const LIF_LEAK = 0.9;
 export const LIF_THRESHOLD = 0.9;
+
+// 5-row letters (placed in rows 1..5) across 21 columns: M (1-3), A (5-7), T (9-11), I (13-15), S (17-19)
+const MATIS_GLYPHS: Record<number, number[]> = {
+  1: [1, 3, 6, 9, 10, 11, 13, 14, 15, 17, 18, 19],
+  2: [1, 2, 3, 5, 7, 10, 14, 17],
+  3: [1, 3, 5, 6, 7, 10, 14, 17, 18, 19],
+  4: [1, 3, 5, 7, 10, 14, 19],
+  5: [1, 3, 5, 7, 10, 13, 14, 15, 17, 18, 19],
+};
+
+export function isMatisCell(r: number, c: number): boolean {
+  return Boolean(MATIS_GLYPHS[r]?.includes(c));
+}
 
 export class CrossbarSNN {
   weights: Float32Array;
@@ -27,7 +40,7 @@ export class CrossbarSNN {
 
   resetWeights(): void {
     for (let i = 0; i < this.weights.length; i++) {
-      this.weights[i] = 0.2 + Math.random() * 0.25;
+      this.weights[i] = 0.15 + Math.random() * 0.2;
     }
     this.potentials.fill(0);
     this.colSpikes.fill(0);
@@ -36,13 +49,13 @@ export class CrossbarSNN {
 
   injectRowBurst(row: number): void {
     if (row >= 0 && row < SNN_ROWS) {
-      this.burstTicks[row] = 4;
+      this.burstTicks[row] = 5;
     }
   }
 
   pulsePattern(): void {
-    for (let r = 0; r < 4; r++) {
-      this.burstTicks[r] = 5;
+    for (let r = 1; r <= 5; r++) {
+      this.burstTicks[r] = 6;
     }
   }
 
@@ -51,22 +64,18 @@ export class CrossbarSNN {
     this.rowSpikes.fill(0);
     this.colSpikes.fill(0);
 
-    // Rows 0..3: periodic pattern; Rows 4..7: random noise
-    const patternPhase = this.tickCount % 6 === 0;
+    const patternPhase = this.tickCount % 4 === 0;
     for (let r = 0; r < SNN_ROWS; r++) {
       if (this.burstTicks[r] > 0) {
         this.rowSpikes[r] = 1;
         this.burstTicks[r]--;
-      } else if (r < 4) {
-        if (patternPhase) this.rowSpikes[r] = 1;
-      } else if (Math.random() < 0.08) {
+      } else if (r >= 1 && r <= 5 && patternPhase) {
+        this.rowSpikes[r] = 1;
+      } else if (Math.random() < 0.06) {
         this.rowSpikes[r] = 1;
       }
     }
 
-    // Leaky integrate-and-fire bitline neurons
-    let winner = -1;
-    let maxV = -1;
     for (let c = 0; c < SNN_COLS; c++) {
       let sum = 0;
       for (let r = 0; r < SNN_ROWS; r++) {
@@ -74,30 +83,24 @@ export class CrossbarSNN {
           sum += this.weights[r * SNN_COLS + c];
         }
       }
-      this.potentials[c] = LIF_LEAK * this.potentials[c] + sum * 0.35;
-      if (this.potentials[c] >= LIF_THRESHOLD && this.potentials[c] > maxV) {
-        maxV = this.potentials[c];
-        winner = c;
-      }
-    }
+      this.potentials[c] = LIF_LEAK * this.potentials[c] + sum * 0.28;
+      if (this.potentials[c] >= LIF_THRESHOLD) {
+        this.colSpikes[c] = 1;
+        this.potentials[c] = 0;
 
-    // Winner-take-all reset + online STDP
-    if (winner >= 0) {
-      this.colSpikes[winner] = 1;
-      this.potentials.fill(0);
-
-      for (let r = 0; r < SNN_ROWS; r++) {
-        const idx = r * SNN_COLS + winner;
-        const w = this.weights[idx];
-        if (this.rowSpikes[r]) {
-          this.weights[idx] = Math.min(1, w + 0.06 * (1 - w));
-        } else {
-          this.weights[idx] = Math.max(0.05, w - 0.02 * w);
+        // Online STDP: potentiate MATIS glyph cells, depress background noise
+        for (let r = 0; r < SNN_ROWS; r++) {
+          const idx = r * SNN_COLS + c;
+          const w = this.weights[idx];
+          if (this.rowSpikes[r] && isMatisCell(r, c)) {
+            this.weights[idx] = Math.min(1, w + 0.08 * (1 - w));
+          } else {
+            this.weights[idx] = Math.max(0.05, w - 0.025 * w);
+          }
         }
       }
     }
 
-    // Record compact spike raster (max 64 frames)
     const frameMask: number[] = [];
     for (let r = 0; r < SNN_ROWS; r++) {
       if (this.rowSpikes[r]) frameMask.push(r);

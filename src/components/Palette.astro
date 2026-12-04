@@ -15,6 +15,7 @@ const items = [
   { title: 'Compact Models Index', url: '/models', group: 'Pages' },
   { title: 'EDA & Modeling Guides', url: '/resources', group: 'Pages' },
   { title: 'Research Pillars', url: '/research', group: 'Pages' },
+  { title: 'Equipment & Facilities', url: '/equipment', group: 'Pages' },
   ...models.map((m) => ({ title: `${m.data.modelId} · ${m.data.title}`, url: `/models/${m.id}`, group: 'Models' })),
   ...resources.map((r) => ({ title: `${r.data.code} · ${r.data.title}`, url: `/resources/${r.id}`, group: 'Guides' })),
   ...research.map((r) => ({ title: `${r.data.code} · ${r.data.title}`, url: `/research/${r.id}`, group: 'Research' })),
