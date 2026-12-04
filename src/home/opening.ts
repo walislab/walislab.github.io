@@ -191,24 +191,37 @@ export function mountOpeningCanvas(opts: {
 
     // DBM cells: vertically (TE -> BE) in Act 0, rotating & stretching horizontally under MATIS in Act I
     const trunkCells: DbmCell[] = [];
+    const dendriteCells: DbmCell[] = [];
     const visibleCount = Math.floor(progress * cells.length);
     for (let i = 0; i < visibleCount; i++) {
       const c = cells[i];
       if (c.order === 0) trunkCells.push(c);
+      else dendriteCells.push(c);
     }
     trunkCells.sort((a, b) => a.x - b.x);
 
-    if (trunkCells.length > 1) {
-      const mapPt = (c: DbmCell): [number, number] => {
-        // Vertical coord in Act 0 (top to bottom)
-        const vx = w * 0.5 + c.y * 120;
-        const vy = h * 0.5 + c.x * (gapH * 0.48);
-        // Horizontal coord in Act I (left to right under MATIS)
-        const hx = targetLeft + ((c.x + 1) * 0.5) * targetWidth;
-        const hy = targetY + c.y * 28;
-        return [vx + (hx - vx) * stretchT, vy + (hy - vy) * stretchT];
-      };
+    const mapPt = (c: DbmCell): [number, number] => {
+      // Vertical coord in Act 0 (TE top -> BE bottom)
+      const vx = w * 0.5 + c.y * 130;
+      const vy = h * 0.5 + c.x * (gapH * 0.48);
+      // Horizontal coord in Act I (left to right under MATIS)
+      const hx = targetLeft + ((c.x + 1) * 0.5) * targetWidth;
+      const hy = targetY + c.y * 26;
+      return [vx + (hx - vx) * stretchT, vy + (hy - vy) * stretchT];
+    };
 
+    // Draw side dendrites during Act 0, fading out during stretch
+    if (stretchT < 0.9 && dendriteCells.length > 0) {
+      ctx!.fillStyle = tokens.acc;
+      ctx!.globalAlpha = (1 - stretchT) * 0.5;
+      for (const c of dendriteCells) {
+        const [dx, dy] = mapPt(c);
+        ctx!.fillRect(dx - 1, dy - 1, 2.2, 2.2);
+      }
+      ctx!.globalAlpha = 1;
+    }
+
+    if (trunkCells.length > 1) {
       ctx!.strokeStyle = tokens.acc;
       ctx!.globalAlpha = 0.24;
       ctx!.lineWidth = 6;
@@ -221,7 +234,7 @@ export function mountOpeningCanvas(opts: {
       ctx!.stroke();
 
       ctx!.globalAlpha = 0.95;
-      ctx!.lineWidth = 1.6;
+      ctx!.lineWidth = 1.7;
       ctx!.stroke();
       ctx!.globalAlpha = 1;
 

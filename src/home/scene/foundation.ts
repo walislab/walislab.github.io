@@ -138,13 +138,15 @@ export function mountSceneFoundation(
     act4.setTheme(t);
   });
 
-  // 100% Native scroll -> damped visual progress
+  // 100% Native scroll -> damped visual progress + clean fade-in after Act I
   let targetProgress = 0;
   let visualProgress = 0;
   function updateScrollTarget() {
     const rect = sceneZone.getBoundingClientRect();
     const total = Math.max(1, rect.height - window.innerHeight);
     targetProgress = Math.min(1, Math.max(0, -rect.top / total));
+    const heroExit = smoothstep(0.22, 0.72, window.scrollY / Math.max(1, window.innerHeight));
+    canvas.style.opacity = String(heroExit);
   }
   window.addEventListener('scroll', updateScrollTarget, { passive: true });
   updateScrollTarget();

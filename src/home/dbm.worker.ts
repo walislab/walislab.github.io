@@ -1,13 +1,13 @@
 /**
  * Dielectric Breakdown Model (DBM) Web Worker
- * Solves Laplace potential on a 160x60 lattice between horizontal electrodes
- * and grows a stochastic dendritic filament one cell at a time with seeded RNG.
+ * Solves Laplace potential on a 160x60 lattice between two electrodes
+ * and reconstructs the exact unbroken bridging trunk (order: 0) via parent pointers.
  */
 
 export interface DbmCell {
-  x: number; // normalized [-1, 1]
-  y: number; // normalized [-0.375, 0.375]
-  order: number; // 0 = trunk, 1+ = side branch
+  x: number; // normalized [-1, 1] (top/left -> bottom/right)
+  y: number; // normalized [-0.45, 0.45]
+  order: number; // 0 = unbroken bridging trunk, 1 = side dendrite
   step: number;
 }
 
@@ -21,21 +21,20 @@ function mulberry32(seed: number) {
 }
 
 function solveDbm(seed = 4219): DbmCell[] {
-  const W = 160;
-  const H = 60;
+  const W = 120;
+  const H = 48;
   const rand = mulberry32(seed);
   const phi = new Float32Array(W * H);
-  const cluster = new Uint8Array(W * H); // 1 = left electrode/cluster, 2 = right electrode/cluster
-  const cells: DbmCell[] = [];
+  const cluster = new Uint8Array(W * H); // 1 = TE, 2 = BE
+  const parent = new Int32Array(W * H).fill(-1);
+  const growthOrder: Array<{ idx: number; x: number; y: number; step: number }> = [];
 
-  // Initialize left (x=0) and right (x=W-1) electrodes
   for (let y = 0; y < H; y++) {
     cluster[y * W + 0] = 1;
     cluster[y * W + (W - 1)] = 2;
     phi[y * W + (W - 1)] = 1.0;
   }
 
-  // Linear initial potential gradient
   for (let y = 0; y < H; y++) {
     for (let x = 1; x < W - 1; x++) {
       phi[y * W + x] = x / (W - 1);
@@ -49,22 +48,23 @@ function solveDbm(seed = 4219): DbmCell[] {
     [0, -1],
   ];
 
-  // Seed initial nucleation tips near center-y of both electrodes
   const midY = Math.floor(H / 2);
-  cluster[midY * W + 1] = 1;
-  phi[midY * W + 1] = 0;
-  cells.push({ x: (1 / (W - 1)) * 2 - 1, y: 0, order: 0, step: 0 });
+  const startTE = midY * W + 1;
+  cluster[startTE] = 1;
+  phi[startTE] = 0;
+  growthOrder.push({ idx: startTE, x: 1, y: midY, step: 0 });
 
-  cluster[midY * W + (W - 2)] = 2;
-  phi[midY * W + (W - 2)] = 1;
-  cells.push({ x: ((W - 2) / (W - 1)) * 2 - 1, y: 0, order: 0, step: 1 });
+  const startBE = midY * W + (W - 2);
+  cluster[startBE] = 2;
+  phi[startBE] = 1;
+  growthOrder.push({ idx: startBE, x: W - 2, y: midY, step: 1 });
 
-  let bridged = false;
-  const eta = 1.6; // DBM exponent
+  let bridgeLeft = -1;
+  let bridgeRight = -1;
+  const eta = 1.5;
 
-  for (let iter = 2; iter < 520 && !bridged; iter++) {
-    // 18 Gauss-Seidel relaxation sweeps
-    for (let s = 0; s < 18; s++) {
+  for (let iter = 2; iter < 650 && bridgeLeft === -1; iter++) {
+    for (let s = 0; s < 14; s++) {
       for (let y = 1; y < H - 1; y++) {
         for (let x = 1; x < W - 1; x++) {
           const idx = y * W + x;
@@ -74,45 +74,43 @@ function solveDbm(seed = 4219): DbmCell[] {
       }
     }
 
-    // Collect candidate perimeter cells
-    const candidates: Array<{ idx: number; x: number; y: number; weight: number; side: number }> = [];
+    const candidates: Array<{ idx: number; x: number; y: number; weight: number; side: number; pIdx: number }> = [];
     let totalWeight = 0;
 
-    for (let y = 4; y < H - 4; y++) {
+    for (let y = 3; y < H - 3; y++) {
       for (let x = 1; x < W - 1; x++) {
         const idx = y * W + x;
         if (cluster[idx]) continue;
 
-        let touchLeft = false;
-        let touchRight = false;
+        let pLeft = -1;
+        let pRight = -1;
         for (const [dx, dy] of dirs) {
-          const n = cluster[(y + dy) * W + (x + dx)];
-          if (n === 1) touchLeft = true;
-          if (n === 2) touchRight = true;
+          const nIdx = (y + dy) * W + (x + dx);
+          if (cluster[nIdx] === 1 && pLeft === -1) pLeft = nIdx;
+          if (cluster[nIdx] === 2 && pRight === -1) pRight = nIdx;
         }
-        if (!touchLeft && !touchRight) continue;
+        if (pLeft === -1 && pRight === -1) continue;
 
-        if (touchLeft && touchRight) {
+        if (pLeft !== -1 && pRight !== -1) {
           cluster[idx] = 1;
-          cells.push({
-            x: (x / (W - 1)) * 2 - 1,
-            y: ((y - midY) / H) * 0.85,
-            order: 0,
-            step: iter,
-          });
-          bridged = true;
+          parent[idx] = pLeft;
+          bridgeLeft = idx;
+          bridgeRight = pRight;
+          growthOrder.push({ idx, x, y, step: iter });
           break;
         }
 
-        const p = touchLeft ? phi[idx] : 1 - phi[idx];
-        const w = Math.pow(Math.max(0.001, p), eta);
-        candidates.push({ idx, x, y, weight: w, side: touchLeft ? 1 : 2 });
+        const side = pLeft !== -1 ? 1 : 2;
+        const pIdx = pLeft !== -1 ? pLeft : pRight;
+        const p = side === 1 ? phi[idx] : 1 - phi[idx];
+        const w = Math.pow(Math.max(0.002, p), eta);
+        candidates.push({ idx, x, y, weight: w, side, pIdx });
         totalWeight += w;
       }
-      if (bridged) break;
+      if (bridgeLeft !== -1) break;
     }
 
-    if (bridged || candidates.length === 0) break;
+    if (bridgeLeft !== -1 || candidates.length === 0) break;
 
     let r = rand() * totalWeight;
     let chosen = candidates[candidates.length - 1];
@@ -125,17 +123,28 @@ function solveDbm(seed = 4219): DbmCell[] {
     }
 
     cluster[chosen.idx] = chosen.side;
+    parent[chosen.idx] = chosen.pIdx;
     phi[chosen.idx] = chosen.side === 1 ? 0 : 1;
-    const distFromCenter = Math.abs(chosen.y - midY);
-    cells.push({
-      x: (chosen.x / (W - 1)) * 2 - 1,
-      y: ((chosen.y - midY) / H) * 0.85,
-      order: distFromCenter <= 3 ? 0 : 1,
-      step: iter,
-    });
+    growthOrder.push({ idx: chosen.idx, x: chosen.x, y: chosen.y, step: iter });
   }
 
-  return cells;
+  // Reconstruct the exact unbroken bridging trunk via parent pointers
+  const trunkSet = new Set<number>();
+  for (const start of [bridgeLeft, bridgeRight]) {
+    let cur = start;
+    let guard = 0;
+    while (cur !== -1 && guard++ < W * H) {
+      trunkSet.add(cur);
+      cur = parent[cur];
+    }
+  }
+
+  return growthOrder.map((g) => ({
+    x: (g.x / (W - 1)) * 2 - 1,
+    y: ((g.y - midY) / H) * 0.9,
+    order: trunkSet.has(g.idx) ? 0 : 1,
+    step: g.step,
+  }));
 }
 
 self.onmessage = (e: MessageEvent<{ seed?: number }>) => {
