@@ -27,6 +27,7 @@ export function mountFallback2D(
   let visualProgress = 0;
   let lastTime = performance.now();
   let snnAccum = 0;
+  let activeChapter = -1;
 
   const scaleEl = document.querySelector('[data-scale-bar]');
   const unsub = onThemeTokensChange((t) => {
@@ -78,7 +79,13 @@ export function mountFallback2D(
     const cx = w * 0.62;
     const cy = h * 0.5;
 
-    if (visualProgress < 0.38) {
+    if (visualProgress < 0.40) {
+      const p = visualProgress / 0.40;
+      const chIdx = Math.min(2, Math.floor(p * 3));
+      if (chIdx !== activeChapter) {
+        activeChapter = chIdx;
+        window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
+      }
       if (scaleEl) scaleEl.textContent = 'SCALE · 50 NM (2D)';
       // Act II: 2D cross-section stack
       ctx!.strokeStyle = tokens.ink;

@@ -72,6 +72,11 @@ import Scope from '../components/Scope.astro';
           <p class="act-copy" data-act2-desc>
             Data-driven chapters from <code>public/data/devices.json</code>. Scrub horizontally to probe I–V states.
           </p>
+          <div class="ch-tabs" role="group" aria-label="Act II device chapters">
+            <button type="button" class="btn-hairline ch-btn active" data-ch-btn="0">01 2D FET</button>
+            <button type="button" class="btn-hairline ch-btn" data-ch-btn="1">02 Diffusive</button>
+            <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 HfOₓ RRAM</button>
+          </div>
           <Scope />
           <div class="panel-actions">
             <a href="/models" class="btn-hairline">Open compact model datasheet →</a>
@@ -99,6 +104,14 @@ import Scope from '../components/Scope.astro';
           <div class="snn-actions">
             <button type="button" class="btn-hairline" data-snn-pulse>Pulse pattern (R0–R3)</button>
             <button type="button" class="btn-hairline" data-snn-reset>Reset weights</button>
+          </div>
+          <div class="lif-bars" aria-label="Bitline LIF neuron potentials">
+            {[0, 1, 2, 3, 4].map((c) => (
+              <div class="lif-col" data-lif-col={c}>
+                <div class="lif-track"><div class="lif-fill" data-lif-fill={c}></div></div>
+                <span class="telemetry">C{c}</span>
+              </div>
+            ))}
           </div>
           <canvas class="snn-raster" data-snn-raster width="380" height="64" aria-label="Wordline spike raster"></canvas>
         </div>
@@ -216,6 +229,9 @@ import Scope from '../components/Scope.astro';
     }
     if (titleEl) titleEl.textContent = dev.name;
     if (descEl) descEl.textContent = `Stack: ${dev.stack.join(' / ')} — ${dev.source}.`;
+    document.querySelectorAll('[data-ch-btn]').forEach((b) => {
+      b.classList.toggle('active', Number((b as HTMLElement).dataset.chBtn) === index);
+    });
   }
 
   async function bootHome() {
@@ -268,6 +284,12 @@ import Scope from '../components/Scope.astro';
       setActiveChapter(e.detail.index);
     }) as EventListener);
 
+    document.querySelectorAll('[data-ch-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setActiveChapter(Number((btn as HTMLElement).dataset.chBtn));
+      });
+    });
+
     // SNN Controls + Spike Raster
     document.querySelectorAll('[data-snn-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -299,6 +321,17 @@ import Scope from '../components/Scope.astro';
       for (let x = 0; x < hist.length; x++) {
         for (const row of hist[x]) {
           rCtx.fillRect(x * dx, row * dy + 1, Math.max(2, dx - 1), Math.max(2, dy - 2));
+        }
+      }
+
+      const pots = e.detail.snn.potentials;
+      const spikes = e.detail.snn.colSpikes;
+      for (let c = 0; c < pots.length; c++) {
+        const fill = document.querySelector(`[data-lif-fill="${c}"]`) as HTMLElement | null;
+        if (fill) {
+          const pct = Math.min(100, Math.max(4, Math.round((pots[c] / 0.9) * 100)));
+          fill.style.width = `${pct}%`;
+          fill.style.backgroundColor = spikes[c] ? 'var(--acc)' : 'var(--ink)';
         }
       }
     }) as EventListener);
@@ -456,6 +489,38 @@ import Scope from '../components/Scope.astro';
   }
   .panel-actions {
     margin-top: 1rem;
+  }
+  .ch-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+  .ch-btn.active {
+    border-color: var(--acc);
+    color: var(--acc);
+  }
+  .lif-bars {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+  }
+  .lif-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .lif-track {
+    height: 6px;
+    background: var(--paper);
+    border: 1px solid var(--major);
+  }
+  .lif-fill {
+    height: 100%;
+    width: 6%;
+    background: var(--ink);
+    transition: width 80ms linear;
   }
   .snn-rows {
     display: flex;
