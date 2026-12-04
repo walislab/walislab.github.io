@@ -3,6 +3,7 @@
 @import '@fontsource/newsreader/400-italic.css';
 @import '@fontsource/dm-mono/400.css';
 @import '@fontsource/dm-mono/500.css';
+@import 'katex/dist/katex.min.css';
 
 *,
 *::before,
