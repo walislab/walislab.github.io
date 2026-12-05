@@ -50,8 +50,8 @@ function solveDbmSvg(seed) {
   let bridgeLeft = -1;
   let bridgeRight = -1;
 
-  for (let iter = 2; iter < 650 && bridgeLeft === -1; iter++) {
-    for (let s = 0; s < 14; s++) {
+  for (let iter = 2; iter < 2500 && bridgeLeft === -1; iter++) {
+    for (let s = 0; s < 10; s++) {
       for (let y = 1; y < H - 1; y++) {
         for (let x = 1; x < W - 1; x++) {
           const idx = y * W + x;
@@ -87,7 +87,7 @@ function solveDbmSvg(seed) {
         const side = pL !== -1 ? 1 : 2;
         const pIdx = pL !== -1 ? pL : pR;
         const p = side === 1 ? phi[idx] : 1 - phi[idx];
-        const w = Math.pow(Math.max(0.002, p), 1.5);
+        const w = Math.pow(Math.max(0.005, p), 1.25);
         candidates.push({ idx, x, y, w, side, pIdx });
         totalW += w;
       }

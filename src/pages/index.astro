@@ -27,6 +27,7 @@ const filamentPath = bakedFilament.variants[0].d;
         <svg viewBox={bakedFilament.viewBox} class="act0-filament-svg" data-act0-svg preserveAspectRatio="none" aria-hidden="true">
           <path d={filamentPath} class="fil-glow" data-fil-glow />
           <path d={filamentPath} class="fil-core" data-fil-core />
+          <circle cx="0" cy="60" r="5" class="fil-tip" data-act0-tip />
         </svg>
         <div class="act0-elec act0-elec-right" data-elec-right>
           <span class="telemetry">BE</span>
@@ -337,6 +338,10 @@ const filamentPath = bakedFilament.variants[0].d;
         ready = true;
       });
 
+      const corePath = act0Svg.querySelector('[data-fil-core]') as SVGPathElement | null;
+      const tipDot = act0Svg.querySelector('[data-act0-tip]') as SVGCircleElement | null;
+      const totalLen = corePath?.getTotalLength() || 600;
+
       const tickAct0 = (now: number) => {
         const elapsed = now - start;
         const timeProg = Math.min(1, elapsed / 2200);
@@ -344,6 +349,12 @@ const filamentPath = bakedFilament.variants[0].d;
         pctEl.textContent = `${Math.floor(prog * 100)}%`;
         voltageEl.textContent = `V_FORM +${(prog * 2.4).toFixed(2)} V · I_CC = 100 µA`;
         act0Svg.style.clipPath = `inset(0 ${(1 - prog) * 100}% 0 0)`;
+
+        if (corePath && tipDot) {
+          const pt = corePath.getPointAtLength(prog * totalLen);
+          tipDot.setAttribute('cx', pt.x.toFixed(1));
+          tipDot.setAttribute('cy', pt.y.toFixed(1));
+        }
 
         if (timeProg >= 1 && ready) {
           statusEl.textContent = 'SET · FILAMENT BRIDGED';
@@ -357,7 +368,7 @@ const filamentPath = bakedFilament.variants[0].d;
             setTimeout(() => {
               act0.hidden = true;
             }, 450);
-          }, 320);
+          }, 650);
           return;
         }
         requestAnimationFrame(tickAct0);
@@ -539,10 +550,24 @@ const filamentPath = bakedFilament.variants[0].d;
     fill: none;
     stroke: var(--acc);
     stroke-width: 2;
+    transition: stroke-width 240ms var(--ease-ui), filter 240ms var(--ease-ui);
+  }
+  .fil-tip {
+    fill: var(--ink);
+    filter: drop-shadow(0 0 8px var(--acc));
+  }
+  .act0-stage.is-bridged .fil-glow {
+    opacity: 0.72;
+    stroke-width: 12;
+    filter: drop-shadow(0 0 14px var(--acc));
   }
   .act0-stage.is-bridged .fil-core {
-    stroke: var(--acc);
-    filter: drop-shadow(0 0 6px var(--acc));
+    stroke: var(--ink);
+    stroke-width: 2.6;
+    filter: drop-shadow(0 0 10px var(--acc));
+  }
+  .act0-stage.is-bridged .fil-tip {
+    opacity: 0;
   }
 
   .debug-overlay {
