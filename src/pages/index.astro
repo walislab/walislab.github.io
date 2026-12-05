@@ -332,7 +332,15 @@ import Scope from '../components/Scope.astro';
 
     document.querySelectorAll('[data-ch-btn]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        setActiveChapter(Number((btn as HTMLElement).dataset.chBtn));
+        const idx = Number((btn as HTMLElement).dataset.chBtn);
+        setActiveChapter(idx);
+        const act2 = document.getElementById('act-2');
+        if (act2) {
+          const top = act2.getBoundingClientRect().top + window.scrollY;
+          const scrollable = Math.max(1, act2.offsetHeight - window.innerHeight);
+          const targetY = top + ((idx + 0.35) / 4) * scrollable;
+          window.scrollTo({ top: targetY, behavior: 'smooth' });
+        }
       });
     });
 

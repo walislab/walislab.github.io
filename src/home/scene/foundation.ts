@@ -20,12 +20,47 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * v5 Single Persistent Three.js Canvas (Act 0 -> Act I -> Act II -> Act III -> Act IV):
- * - Act 0: Horizontal left-to-right DBM dendrite inside WebGL + real Promise.all + renderer.compile()
- * - Act I: Electrodes retract; filament settles under MATIS SVG wordmark; scrollY=0 returns cleanly
- * - Act II: 4 .glb devices on shared chuck with SET/RESET oscilloscope sync
- * - Act III: 21x7 SNN crossbar tiled from siox-volatile-rram.glb spelling MATIS
- * - Act IV: 3-tool cleanroom bay (Cascade 4-Probe -> Moorfield nanoPVD -> Moorfield MiniLab 060)
+ * Computes exact section-local progress [0, 1] from scrollY and DOM bounds.
+ */
+function sectionProgress(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const rect = el.getBoundingClientRect();
+  const scrollable = Math.max(1, rect.height - window.innerHeight);
+  return THREE.MathUtils.clamp(-rect.top / scrollable, 0, 1);
+}
+
+/**
+ * Given a list of waypoints [camPos, lookPos] and a local progress [0, 1],
+ * holds dead-center on each waypoint for 70% of its beat, then smoothly glides (30%) to the next.
+ */
+function sampleHoldAndGlide(
+  stops: Array<{ cam: THREE.Vector3; look: THREE.Vector3 }>,
+  progress: number,
+  outCam: THREE.Vector3,
+  outLook: THREE.Vector3
+): number {
+  const n = stops.length;
+  if (n === 0) return 0;
+  if (n === 1) {
+    outCam.copy(stops[0].cam);
+    outLook.copy(stops[0].look);
+    return 0;
+  }
+  const scaled = THREE.MathUtils.clamp(progress, 0, 0.9999) * n;
+  const idx = Math.floor(scaled);
+  const local = scaled - idx;
+  const nextIdx = Math.min(n - 1, idx + 1);
+  const glideT = idx < n - 1 ? smoothstep(0.70, 1.0, local) : 0;
+
+  outCam.lerpVectors(stops[idx].cam, stops[nextIdx].cam, glideT);
+  outLook.lerpVectors(stops[idx].look, stops[nextIdx].look, glideT);
+  return idx;
+}
+
+/**
+ * v6 Section-Locked Three.js Engine:
+ * Every act (#act-1, #act-2, #act-3, #act-4) drives its own exact camera stops & hold-beats,
+ * eliminating arc-length spline drift so the exact model is always framed on screen.
  */
 export async function mountSceneFoundation(opts: {
   canvas: HTMLCanvasElement;
@@ -41,7 +76,6 @@ export async function mountSceneFoundation(opts: {
 }): Promise<SceneController> {
   const {
     canvas,
-    sceneZone,
     curtain,
     hud,
     pctEl,
@@ -56,6 +90,10 @@ export async function mountSceneFoundation(opts: {
   let disposed = false;
   let rafId = 0;
 
+  const act2El = document.getElementById('act-2');
+  const act3El = document.getElementById('act-3');
+  const act4El = document.getElementById('act-4');
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: tier === 'T3',
@@ -66,7 +104,7 @@ export async function mountSceneFoundation(opts: {
 
   const scene = new THREE.Scene();
   let tokens = readThemeTokens();
-  scene.fog = new THREE.FogExp2(new THREE.Color(tokens.paper).getHex(), 0.0028);
+  scene.fog = new THREE.FogExp2(new THREE.Color(tokens.paper).getHex(), 0.0026);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -78,7 +116,6 @@ export async function mountSceneFoundation(opts: {
   keyLight.position.set(14, 24, 18);
   scene.add(hemi, keyLight);
 
-  // Lazy-load T3 selective bloom postprocessing dynamically so initial/T2 chunks stay <500 kB
   let composer: { render: () => void; setSize: (w: number, h: number) => void; dispose: () => void } | null = null;
   if (tier === 'T3') {
     Promise.all([
@@ -96,7 +133,7 @@ export async function mountSceneFoundation(opts: {
     });
   }
 
-  // --- Act 0 / Act I 3D Dendrite + Electrodes (positioned at x = -22, y = 0) ---
+  // --- Act 0 / Act I 3D Dendrite + Electrodes ---
   const openingGroup = new THREE.Group();
   openingGroup.position.set(-22, 0, 0);
   scene.add(openingGroup);
@@ -144,7 +181,6 @@ export async function mountSceneFoundation(opts: {
     worker.postMessage({ seed: 4219 });
   });
 
-  // Load Act II 4 .glb devices during Act 0 buffer
   const gltfLoader = new GLTFLoader();
   let act2: Act2DeviceRig | null = null;
   let act3: Act3CrossbarRig | null = null;
@@ -158,17 +194,14 @@ export async function mountSceneFoundation(opts: {
     act2 = rig;
     scene.add(rig.group);
 
-    // Build Act III 21x7 crossbar directly from siox-volatile-rram.glb
     const c3 = createAct3CrossbarRig(rig.sioxUnitCell, tokens);
     c3.group.scale.setScalar(0.75);
     act3 = c3;
     scene.add(c3.group);
 
-    // Pre-compile shaders during Act 0 to prevent first-scroll stutter
     renderer.compile(scene, camera);
   });
 
-  // Stream Act IV cleanroom .glbs asynchronously after Act I settles
   loadAct4BenchRig(gltfLoader, tokens).then((rig) => {
     if (disposed) {
       rig.dispose();
@@ -212,30 +245,29 @@ export async function mountSceneFoundation(opts: {
     allAct0AssetsReady = true;
   });
 
-  // Spline across Act I (opening) -> Act II (4 .glb devices) -> Act III (21x7 Crossbar) -> Act IV (3 .glb tools)
-  const camSpline = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-22.0, 0.25, 6.2), // 0.00: Act I Hero Filament under MATIS
-    new THREE.Vector3(-15.5, 2.2, 5.2),  // 0.14: Act II.1 HfOx RRAM
-    new THREE.Vector3(-10.5, 2.2, 5.2),  // 0.28: Act II.2 FeFET HZO
-    new THREE.Vector3(-5.5, 2.2, 5.2),   // 0.42: Act II.3 AOS FET
-    new THREE.Vector3(-0.5, 2.2, 5.2),   // 0.56: Act II.4 SiOx Diffusive
-    new THREE.Vector3(0.0, 18.0, 34.0),  // 0.70: Act III 21x7 Crossbar (MATIS)
-    new THREE.Vector3(0.0, 34.0, 68.0),  // 0.80: Act IV.1 Cascade 4-Probe Station
-    new THREE.Vector3(324, 28.0, 68.0),  // 0.90: Act IV.2 Moorfield nanoPVD-S10A
-    new THREE.Vector3(648, 28.0, 68.0),  // 1.00: Act IV.3 Moorfield MiniLab 060 E-Beam
-  ]);
+  // Exact per-act camera stops (models framed cleanly to the right of the left HUD card)
+  const act1Stop = {
+    cam: new THREE.Vector3(-22.0, 0.25, 6.2),
+    look: new THREE.Vector3(-22.0, 0.15, 0),
+  };
 
-  const lookSpline = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-22.0, 0.15, 0),
-    new THREE.Vector3(-15.0, 0.8, 0),
-    new THREE.Vector3(-10.0, 0.8, 0),
-    new THREE.Vector3(-5.0, 0.8, 0),
-    new THREE.Vector3(0.0, 0.8, 0),
-    new THREE.Vector3(0.0, 0.5, 0),
-    new THREE.Vector3(0.0, 2.0, 0),
-    new THREE.Vector3(324, 12.0, 0),
-    new THREE.Vector3(648, 12.0, 0),
-  ]);
+  const act2Stops = [
+    { cam: new THREE.Vector3(-16.2, 2.2, 5.4), look: new THREE.Vector3(-15.7, 0.85, 0) }, // HfOx RRAM
+    { cam: new THREE.Vector3(-11.2, 2.2, 5.4), look: new THREE.Vector3(-10.7, 0.85, 0) }, // FeFET HZO
+    { cam: new THREE.Vector3(-6.2, 2.2, 5.4), look: new THREE.Vector3(-5.7, 0.85, 0) },   // AOS FET
+    { cam: new THREE.Vector3(-1.2, 2.2, 5.4), look: new THREE.Vector3(-0.7, 0.85, 0) },   // SiOx Diffusive
+  ];
+
+  const act3Stop = {
+    cam: new THREE.Vector3(-2.5, 19.0, 36.0),
+    look: new THREE.Vector3(-2.0, 0.5, 0),
+  };
+
+  const act4Stops = [
+    { cam: new THREE.Vector3(-4.0, 34.0, 68.0), look: new THREE.Vector3(-2.0, 2.0, 0) },  // Cascade 4-Probe
+    { cam: new THREE.Vector3(318, 28.0, 68.0), look: new THREE.Vector3(322, 12.0, 0) },   // Moorfield Sputter
+    { cam: new THREE.Vector3(642, 28.0, 68.0), look: new THREE.Vector3(646, 12.0, 0) },   // Moorfield E-Beam
+  ];
 
   const snn = new CrossbarSNN();
   let snnAccum = 0;
@@ -244,7 +276,7 @@ export async function mountSceneFoundation(opts: {
 
   const unsubTokens = onThemeTokensChange((t) => {
     tokens = t;
-    scene.fog = new THREE.FogExp2(new THREE.Color(t.paper).getHex(), 0.0028);
+    scene.fog = new THREE.FogExp2(new THREE.Color(t.paper).getHex(), 0.0026);
     elecMat.color.set(t.surface);
     filLineMat.color.set(t.acc);
     eMat.color.set(t.acc);
@@ -253,16 +285,6 @@ export async function mountSceneFoundation(opts: {
     act3?.setTheme(t);
     act4?.setTheme(t);
   });
-
-  // 100% Native scroll across entire document (Hero + Scene Zone)
-  let targetProgress = 0;
-  let visualProgress = 0;
-  function updateScrollTarget() {
-    const maxScroll = Math.max(1, sceneZone.offsetTop + sceneZone.offsetHeight - window.innerHeight);
-    targetProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-  }
-  window.addEventListener('scroll', updateScrollTarget, { passive: true });
-  updateScrollTarget();
 
   let targetMouseX = 0;
   let targetMouseY = 0;
@@ -296,8 +318,10 @@ export async function mountSceneFoundation(opts: {
   updateSize();
   window.addEventListener('resize', updateSize);
 
-  const camPos = new THREE.Vector3();
-  const lookPos = new THREE.Vector3();
+  const desiredCam = new THREE.Vector3().copy(act1Stop.cam);
+  const desiredLook = new THREE.Vector3().copy(act1Stop.look);
+  const smoothCam = new THREE.Vector3().copy(act1Stop.cam);
+  const smoothLook = new THREE.Vector3().copy(act1Stop.look);
   const dummy = new THREE.Matrix4();
   let lastTime = performance.now();
   let lastFov = 28;
@@ -307,8 +331,8 @@ export async function mountSceneFoundation(opts: {
 
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
+    const damp = 1 - Math.exp(-dt * 6.5);
 
-    visualProgress += (targetProgress - visualProgress) * (1 - Math.exp(-dt * 5.7));
     mouseX += (targetMouseX - mouseX) * (1 - Math.exp(-dt * 4.5));
     mouseY += (targetMouseY - mouseY) * (1 - Math.exp(-dt * 4.5));
 
@@ -319,9 +343,7 @@ export async function mountSceneFoundation(opts: {
       const prog = Math.min(1, elapsed / 2200) * (allAct0AssetsReady ? 1 : 0.9);
       pctEl.textContent = `${Math.floor(prog * 100)}%`;
       voltageEl.textContent = `V_FORM +${(prog * 2.4).toFixed(2)} V · I_CC 100 µA`;
-      if (dbmReady) {
-        filGeo.setDrawRange(0, Math.floor(prog * trunkPoints.length));
-      }
+      if (dbmReady) filGeo.setDrawRange(0, Math.floor(prog * trunkPoints.length));
       if (minDone && allAct0AssetsReady) {
         act0Phase = 'settling';
         settleStart = now;
@@ -347,7 +369,6 @@ export async function mountSceneFoundation(opts: {
       if (dbmReady) filGeo.setDrawRange(0, trunkPoints.length);
     }
 
-    // Moving electrons along Act I filament
     if (!reduced && trunkPoints.length > 1) {
       for (let i = 0; i < 4; i++) {
         const u = (now * 0.00032 + i * 0.25) % 1;
@@ -358,79 +379,87 @@ export async function mountSceneFoundation(opts: {
       electronMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Align openingGroup Y dynamically to heroTitleSlot when at Act I
-    const slotRect = heroTitleSlot.getBoundingClientRect();
-    const slotNormY = 0.5 - (slotRect.bottom + 14) / Math.max(1, window.innerHeight);
-    if (act0Phase === 'done' && visualProgress < 0.08) {
+    // Measure exact DOM section bounds
+    const r2 = act2El?.getBoundingClientRect();
+    const r3 = act3El?.getBoundingClientRect();
+    const r4 = act4El?.getBoundingClientRect();
+    const vh = Math.max(1, window.innerHeight);
+
+    let targetFov = 28;
+    let parallaxScale = 0.35;
+
+    if (r2 && r2.top > vh * 0.15) {
+      // Act I -> transitioning toward Act II.1
+      const heroExit = smoothstep(vh, vh * 0.15, r2.top);
+      desiredCam.lerpVectors(act1Stop.cam, act2Stops[0].cam, heroExit);
+      desiredLook.lerpVectors(act1Stop.look, act2Stops[0].look, heroExit);
+      const slotRect = heroTitleSlot.getBoundingClientRect();
+      const slotNormY = 0.5 - (slotRect.bottom + 14) / vh;
       openingGroup.position.y = slotNormY * 3.2;
-    }
-
-    const p = visualProgress;
-
-    // Act II: 0.10 -> 0.58 across 4 devices
-    if (act2 && p >= 0.08 && p <= 0.62) {
-      const pAct2 = THREE.MathUtils.clamp((p - 0.10) / 0.48, 0, 1);
-      const chIdx = Math.min(3, Math.floor(pAct2 * 4));
+      if (scaleEl) scaleEl.textContent = heroExit < 0.3 ? 'SCALE · ELECTROFORMING' : 'SCALE · 50 NM';
+    } else if (r3 && r3.top > vh * 0.5) {
+      // Act II: 4 equal hold-beats across the 4 .glb devices
+      const p2 = sectionProgress(act2El);
+      const chIdx = sampleHoldAndGlide(act2Stops, p2, desiredCam, desiredLook);
       if (chIdx !== activeChapter) {
         activeChapter = chIdx;
         window.dispatchEvent(new CustomEvent('matis:chapter-change', { detail: { index: chIdx } }));
       }
-      const localPhase = act2.update(pAct2, now / 1000);
-      window.dispatchEvent(new CustomEvent('matis:scope-phase', { detail: { phase: localPhase } }));
+      if (act2) {
+        const localPhase = act2.update(p2, now / 1000);
+        window.dispatchEvent(new CustomEvent('matis:scope-phase', { detail: { phase: localPhase } }));
+      }
+      if (scaleEl) scaleEl.textContent = 'SCALE · 50 NM';
+    } else if (r4 && r4.top > vh * 0.5) {
+      // Act III: Pullback from siox-volatile-rram.glb (act2Stops[3]) into 21x7 Crossbar
+      const p3 = sectionProgress(act3El);
+      const pullT = smoothstep(0.0, 0.45, p3);
+      desiredCam.lerpVectors(act2Stops[3].cam, act3Stop.cam, pullT);
+      desiredLook.lerpVectors(act2Stops[3].look, act3Stop.look, pullT);
+      targetFov = 28 + pullT * 10;
+      parallaxScale = 0.8 + pullT * 1.6;
+      if (scaleEl) scaleEl.textContent = pullT < 0.4 ? 'SCALE · 500 NM' : 'SCALE · 5 µM (21×7 SNN)';
+    } else {
+      // Act IV: Pullback to Cascade 4-Probe -> Moorfield Sputter -> Moorfield E-Beam
+      const p4 = sectionProgress(act4El);
+      const toolIdx = sampleHoldAndGlide(act4Stops, p4, desiredCam, desiredLook);
+      if (toolIdx !== activeTool) {
+        activeTool = toolIdx;
+        window.dispatchEvent(new CustomEvent('matis:act4-tool', { detail: { index: toolIdx } }));
+      }
+      targetFov = 42;
+      parallaxScale = 3.2;
+      if (scaleEl) scaleEl.textContent = toolIdx === 0 ? 'SCALE · 200 MM WAFER' : 'SCALE · CLEANROOM BAY';
     }
 
-    // Act III: 21x7 SNN Crossbar
     if (act3) {
       snnAccum += dt;
       if (snnAccum >= 0.025) {
         snnAccum = 0;
         snn.step();
-        if (p >= 0.55 && p <= 0.80) {
+        if (r3 && r3.top <= vh && r3.bottom >= 0) {
           window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
         }
       }
       act3.update(snn, tokens, now / 1000);
     }
+    act4?.update(now / 1000);
 
-    // Act IV: 3-tool cleanroom bay
-    if (act4) {
-      act4.update(now / 1000);
-      if (p >= 0.76) {
-        const pAct4 = THREE.MathUtils.clamp((p - 0.76) / 0.24, 0, 1);
-        const toolIdx = Math.min(2, Math.floor(pAct4 * 3));
-        if (toolIdx !== activeTool) {
-          activeTool = toolIdx;
-          window.dispatchEvent(new CustomEvent('matis:act4-tool', { detail: { index: toolIdx } }));
-        }
-      }
-    }
+    smoothCam.lerp(desiredCam, damp);
+    smoothLook.lerp(desiredLook, damp);
 
-    // Macro-to-Wide FOV shift (28 deg -> 42 deg)
-    const nextFov = 28 + smoothstep(0.55, 0.82, p) * 14;
-    if (Math.abs(nextFov - lastFov) > 0.05) {
-      lastFov = nextFov;
-      camera.fov = nextFov;
+    if (Math.abs(targetFov - lastFov) > 0.05) {
+      lastFov += (targetFov - lastFov) * damp;
+      camera.fov = lastFov;
       camera.updateProjectionMatrix();
     }
 
-    camSpline.getPointAt(p, camPos);
-    lookSpline.getPointAt(p, lookPos);
-
-    const parallaxScale = 0.35 + smoothstep(0.55, 1, p) * 3.5;
     camera.position.set(
-      camPos.x + mouseX * 0.4 * parallaxScale,
-      camPos.y - mouseY * 0.22 * parallaxScale,
-      camPos.z
+      smoothCam.x + mouseX * 0.4 * parallaxScale,
+      smoothCam.y - mouseY * 0.22 * parallaxScale,
+      smoothCam.z
     );
-    camera.lookAt(lookPos);
-
-    if (scaleEl) {
-      if (p < 0.10) scaleEl.textContent = 'SCALE · ELECTROFORMING';
-      else if (p < 0.58) scaleEl.textContent = 'SCALE · 50 NM';
-      else if (p < 0.76) scaleEl.textContent = 'SCALE · 5 µM (21×7 SNN)';
-      else if (p < 0.86) scaleEl.textContent = 'SCALE · 200 MM WAFER';
-      else scaleEl.textContent = 'SCALE · CLEANROOM BAY';
-    }
+    camera.lookAt(smoothLook);
 
     if (tier === 'T3' && composer) {
       composer.render();
@@ -440,7 +469,7 @@ export async function mountSceneFoundation(opts: {
 
     const fps = governor.tick(now);
     if (debugEl && !debugEl.hidden) {
-      debugEl.textContent = `TIER ${tier} | ${fps.toFixed(0)} FPS | FOV ${lastFov.toFixed(1)}° | P ${p.toFixed(3)}`;
+      debugEl.textContent = `TIER ${tier} | ${fps.toFixed(0)} FPS | FOV ${lastFov.toFixed(1)}° | CH ${activeChapter}`;
     }
 
     rafId = requestAnimationFrame(loop);
@@ -455,7 +484,6 @@ export async function mountSceneFoundation(opts: {
       if (rafId) cancelAnimationFrame(rafId);
       worker.terminate();
       window.removeEventListener('resize', updateSize);
-      window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('pointermove', onPointerMove);
       unsubTokens();
       envTex.dispose();
