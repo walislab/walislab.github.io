@@ -1,8 +1,8 @@
 # Keep private cleanroom repository & Run 1 local archive isolated from public walislab.github.io
 fab-recipes/
 Lab1/
-models/
-matis-glb-assets-v2/
+/models/
+/matis-glb-assets-v2/
 
 # Astro / Node build outputs
 node_modules/
