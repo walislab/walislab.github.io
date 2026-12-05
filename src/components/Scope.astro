@@ -227,6 +227,16 @@
         draw();
       });
 
+      // Listen for scroll-synchronized SET / RESET phase from Act II
+      window.addEventListener('matis:scope-phase', ((e: CustomEvent<{ phase: number }>) => {
+        if (!currentDevice?.cycles?.length) return;
+        const len = currentDevice.cycles[0].V.length;
+        const p = Math.min(1, Math.max(0, e.detail.phase));
+        scrubIndex = Math.floor(p * (len - 1));
+        probeIdx = scrubIndex;
+        draw();
+      }) as EventListener);
+
       // Listen for device updates from Act II controller
       window.addEventListener('matis:device-active', ((e: CustomEvent<{ device: DeviceData | null }>) => {
         currentDevice = e.detail.device;

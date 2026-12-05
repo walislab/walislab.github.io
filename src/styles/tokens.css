@@ -1,19 +1,17 @@
-/* MATIS Lab v3 Design Tokens (Section 3.1)
- * Dark values apply under prefers-color-scheme: dark (guarded) AND [data-theme="dark"].
- * Archival light is the default when neither is active or when [data-theme="light"] is set.
+/* MATIS Lab v5 Design Tokens (Section 3.1)
+ * Dark-Field Electron Microscopy (#07080A / #5B7CFF) is the default cinematic mode.
+ * Archival Light (#F4F2EA / #1F3BD1) applies when [data-theme="light"] is toggled.
  */
 
 :root {
-  --paper: #F4F2EA;
-  --surface: #ECE9DF;
-  --minor: #E7E4D9;
-  --major: #D3CFC0;
-  --ink: #141414;
-  --mute: #5E5C55;
-  --acc: #1F3BD1;
+  --paper: #07080A;
+  --surface: #0D0F13;
+  --minor: #12141A;
+  --major: #222630;
+  --ink: #F2EFE9;
+  --mute: #8E8C84;
+  --acc: #5B7CFF;
 
-  --grid-minor-alpha: 1;
-  --grid-major-alpha: 1;
   --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -22,28 +20,12 @@
   --dur-mid: 280ms;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #07080A;
-    --surface: #0D0F13;
-    --minor: #12141A;
-    --major: #222630;
-    --ink: #F2EFE9;
-    --mute: #8E8C84;
-    --acc: #5B7CFF;
-    --grid-minor-alpha: 0.45;
-    --grid-major-alpha: 0.55;
-  }
-}
-
-:root[data-theme="dark"] {
-  --paper: #07080A;
-  --surface: #0D0F13;
-  --minor: #12141A;
-  --major: #222630;
-  --ink: #F2EFE9;
-  --mute: #8E8C84;
-  --acc: #5B7CFF;
-  --grid-minor-alpha: 0.45;
-  --grid-major-alpha: 0.55;
+:root[data-theme="light"] {
+  --paper: #F4F2EA;
+  --surface: #ECE9DF;
+  --minor: #E7E4D9;
+  --major: #D3CFC0;
+  --ink: #141414;
+  --mute: #5E5C55;
+  --acc: #1F3BD1;
 }

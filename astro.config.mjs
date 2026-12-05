@@ -22,4 +22,19 @@ export default defineConfig({
       defaultColor: false,
     },
   },
+  vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('three/examples/jsm/postprocessing')) return 'three-fx';
+            if (id.includes('three/examples/jsm/loaders') || id.includes('three/examples/jsm/environments')) {
+              return 'three-extras';
+            }
+            if (id.includes('node_modules/three')) return 'three-core';
+          },
+        },
+      },
+    },
+  },
 });

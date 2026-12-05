@@ -1,16 +1,17 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Rail from '../components/Rail.astro';
+import Scope from '../components/Scope.astro';
 ---
 
 <BaseLayout
   title="MATIS Lab — IIT Madras"
   description="Materials and Advanced Technologies for Integrated Systems (MATIS), Dept. of Electrical Engineering, IIT Madras."
 >
-  <!-- Persistent Opening Canvas (Act 0 DBM breakdown -> Act I horizontal filament under MATIS) -->
-  <canvas class="opening-canvas" data-opening-canvas aria-hidden="true"></canvas>
+  <!-- Inline Zero-Flash Curtain (covers page at ms = 0; skipped synchronously on repeat visit / reduced-motion) -->
+  <div id="act0-curtain" class="act0-curtain" data-act0-curtain aria-hidden="true"></div>
 
-  <!-- Act 0: True Loading Buffer (visible immediately; rest of page hidden until SET) -->
+  <!-- Act 0 HUD (over the persistent WebGL canvas during electroforming) -->
   <section id="act-0" class="loader-overlay" data-loader-hud aria-label="Electroforming loading buffer">
     <div class="loader-hud container">
       <div class="loader-top telemetry">
@@ -26,178 +27,174 @@ import Rail from '../components/Rail.astro';
     </div>
   </section>
 
+  <script is:inline>
+    (function () {
+      try {
+        var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var replay = window.location.search.indexOf('replay=1') !== -1;
+        var seen = sessionStorage.getItem('matis-intro-seen') === '1';
+        if (reduced || (seen && !replay)) {
+          var c = document.getElementById('act0-curtain');
+          var h = document.getElementById('act-0');
+          if (c) c.classList.add('is-lifted');
+          if (h) h.hidden = true;
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Debug overlay (toggle with 'D' key) -->
   <div id="matis-debug" class="debug-overlay t-mono" hidden aria-live="polite"></div>
 
-  <div id="page-shell" class="page-shell" data-page-shell>
-    <script is:inline>
-      (function () {
-        try {
-          var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          var replay = window.location.search.indexOf('replay=1') !== -1;
-          var seen = sessionStorage.getItem('matis-intro-seen') === '1';
-          if (reduced || (seen && !replay)) {
-            document.getElementById('act-0').hidden = true;
-            document.getElementById('page-shell').classList.add('is-ready');
-          }
-        } catch (e) {}
-      })();
-    </script>
+  <!-- Single Persistent Three.js Canvas (Act 0 -> Act I -> Act II -> Act III -> Act IV) -->
+  <canvas class="scene-canvas" data-scene-canvas aria-label="MATIS Lab 3D nanoscale-to-cleanroom visualization"></canvas>
 
-    <!-- Zeiss-style dynamic scale bar -->
-    <div class="scale-hud telemetry rule-box" data-scale-bar aria-live="polite">SCALE · 50 NM</div>
+  <!-- Zeiss-style dynamic scale bar -->
+  <div class="scale-hud telemetry rule-box" data-scale-bar aria-live="polite">SCALE · ELECTROFORMING</div>
 
-    <Rail />
+  <Rail />
 
-    <!-- Act I: Hero (100svh, MATIS SVG stroke-write above filament, full form below) -->
-    <section id="act-1" class="hero container">
-      <div class="hero-top telemetry">
-        <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
-        <a href="#act-5" class="btn-hairline">Skip to index ↓</a>
+  <!-- Act I: Hero (100svh, MATIS SVG stroke-write above filament, full form below) -->
+  <section id="act-1" class="hero container">
+    <div class="hero-top telemetry">
+      <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
+      <a href="#act-5" class="btn-hairline">Skip to Resource Hub ↓</a>
+    </div>
+
+    <div class="hero-center">
+      <div class="matis-wordmark-wrap" data-hero-title-slot>
+        <svg
+          viewBox="0 0 640 130"
+          class="matis-write-svg"
+          data-hero-svg
+          role="img"
+          aria-label="MATIS"
+        >
+          <text x="0" y="106" class="matis-stroke-text">MATIS</text>
+        </svg>
       </div>
+      <div class="hero-filament-slot" aria-hidden="true"></div>
+      <p class="hero-fullform">
+        Materials and Advanced Technologies for Integrated Systems
+      </p>
+    </div>
 
-      <div class="hero-center">
-        <div class="matis-wordmark-wrap" data-hero-title-slot>
-          <svg
-            viewBox="0 0 640 130"
-            class="matis-write-svg"
-            data-hero-svg
-            role="img"
-            aria-label="MATIS"
-          >
-            <text x="0" y="106" class="matis-stroke-text">MATIS</text>
-          </svg>
+    <div class="hero-baseline rule-t">
+      <span class="telemetry">01 / CONDUCTIVE FILAMENT · SCROLL TO ZOOM</span>
+      <span class="telemetry">NM → µM → MM → CLEANROOM</span>
+    </div>
+  </section>
+
+  <!-- Sticky Scroll Stage (Acts II to IV) -->
+  <div class="scene-zone" data-scene-zone>
+    <!-- Act II: 4 First-Principles .glb Compact Model Devices (360vh) -->
+    <section id="act-2" class="act-sticky act-2">
+      <div class="sticky-frame container">
+        <div class="act-panel rule-box">
+          <p class="telemetry" data-act2-tag>02.1 / FILAMENTARY-RRAM · MODEL</p>
+          <h2 class="t-section act2-title" data-act2-title>HfO₂₋ₓ Filamentary RRAM</h2>
+          <div class="ch-tabs" role="group" aria-label="Act II device chapters">
+            <button type="button" class="btn-hairline ch-btn active" data-ch-btn="0">01 HfO₂₋ₓ RRAM</button>
+            <button type="button" class="btn-hairline ch-btn" data-ch-btn="1">02 FeFET HZO</button>
+            <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 AOS FET</button>
+            <button type="button" class="btn-hairline ch-btn" data-ch-btn="3">04 SiO₂₋ₓ Volatile</button>
+          </div>
+          <Scope />
+          <div class="panel-actions">
+            <a href="/models/hfox-rram-ref" class="btn-hairline" data-act2-link>Open Compact Model →</a>
+          </div>
         </div>
-        <div class="hero-filament-slot" aria-hidden="true"></div>
-        <p class="hero-fullform">
-          Materials and Advanced Technologies for Integrated Systems
-        </p>
-      </div>
-
-      <div class="hero-baseline rule-t">
-        <span class="telemetry">01 / CONDUCTIVE FILAMENT · SCROLL TO ZOOM</span>
-        <span class="telemetry">NM → µM → MM → CLEANROOM</span>
       </div>
     </section>
 
-    <!-- Persistent WebGL / 2D Canvas Zone (Acts II to IV) -->
-    <div class="scene-zone" data-scene-zone>
-      <canvas class="scene-canvas" data-scene-canvas aria-label="Device-to-cleanroom pullback visualization"></canvas>
+    <!-- Act III: 21x7 SNN Crossbar Spelling MATIS (300vh) -->
+    <section id="act-3" class="act-sticky act-3">
+      <div class="sticky-frame container">
+        <div class="act-panel rule-box">
+          <p class="telemetry">03 / 21 × 7 NEURAL CROSSBAR</p>
+          <h2 class="t-section act2-title">Spiking STDP Array</h2>
+          <p class="act-copy">
+            Spikes train online STDP weights across 147 tiled 3-layer cells to spell <strong>M-A-T-I-S</strong>.
+          </p>
+          <div class="snn-rows" role="group" aria-label="Crossbar wordline rows">
+            {[0, 1, 2, 3, 4, 5, 6].map((r) => (
+              <button type="button" class="btn-hairline snn-row-btn" data-snn-row={r}>
+                R{r}
+              </button>
+            ))}
+          </div>
+          <div class="snn-actions">
+            <button type="button" class="btn-hairline" data-snn-pulse>Pulse MATIS pattern</button>
+            <button type="button" class="btn-hairline" data-snn-reset>Reset weights</button>
+          </div>
+          <canvas class="snn-raster" data-snn-raster width="380" height="56" aria-label="Wordline spike raster"></canvas>
+        </div>
+      </div>
+    </section>
 
-      <!-- Act II: 4-Device Sequence (RRAM -> FeCAP -> MoS2 -> Diffusive) -->
-      <section id="act-2" class="act-sticky act-2">
-        <div class="sticky-frame container">
-          <div class="act-panel rule-box">
-            <p class="telemetry" data-act2-tag>02.1 / FILAMENTARY-RRAM · MODEL</p>
-            <h2 class="t-section act2-title" data-act2-title>TiN / HfOx / Pt Filamentary RRAM</h2>
-            <div class="ch-tabs" role="group" aria-label="Act II device chapters">
-              <button type="button" class="btn-hairline ch-btn active" data-ch-btn="0">01 RRAM</button>
-              <button type="button" class="btn-hairline ch-btn" data-ch-btn="1">02 FeCAP</button>
-              <button type="button" class="btn-hairline ch-btn" data-ch-btn="2">03 MoS₂</button>
-              <button type="button" class="btn-hairline ch-btn" data-ch-btn="3">04 Diffusive</button>
-            </div>
-            <div class="panel-actions">
-              <a href="/models/hfox-rram-ref" class="btn-hairline" data-act2-link>Open Model →</a>
-            </div>
+    <!-- Act IV: 3-Tool Cleanroom Bay (260vh) -->
+    <section id="act-4" class="act-sticky act-4">
+      <div class="sticky-frame container">
+        <div class="act-panel rule-box">
+          <p class="telemetry" data-act4-tag>04.1 / CHARACTERIZATION</p>
+          <h2 class="t-section act2-title" data-act4-title>Cascade MicroChamber 4-Probe Station</h2>
+          <p class="act-copy" data-act4-desc>
+            Quasi-static I–V and pulsed neuromorphic characterization on patterned 200 mm wafers.
+          </p>
+          <div class="panel-actions">
+            <a href="/equipment" class="btn-hairline">Explore Equipment →</a>
           </div>
         </div>
-      </section>
-
-      <!-- Act III: 21x7 Neural Crossbar spelling MATIS -->
-      <section id="act-3" class="act-sticky act-3">
-        <div class="sticky-frame container">
-          <div class="act-panel rule-box">
-            <p class="telemetry">03 / 21 × 7 NEURAL CROSSBAR</p>
-            <h2 class="t-section act2-title">Spiking STDP Array</h2>
-            <p class="act-copy">
-              Spikes train online STDP weights across 147 junctions to converge on the <strong>MATIS</strong> conductance pattern.
-            </p>
-            <div class="snn-rows" role="group" aria-label="Crossbar wordline rows">
-              {[0, 1, 2, 3, 4, 5, 6].map((r) => (
-                <button type="button" class="btn-hairline snn-row-btn" data-snn-row={r}>
-                  R{r}
-                </button>
-              ))}
-            </div>
-            <div class="snn-actions">
-              <button type="button" class="btn-hairline" data-snn-pulse>Pulse MATIS pattern</button>
-              <button type="button" class="btn-hairline" data-snn-reset>Reset weights</button>
-            </div>
-            <canvas class="snn-raster" data-snn-raster width="380" height="56" aria-label="Wordline spike raster"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <!-- Act IV: 4-Probe Station -> Moorfield Sputtering -> Moorfield E-Beam -->
-      <section id="act-4" class="act-sticky act-4">
-        <div class="sticky-frame container">
-          <div class="act-panel rule-box">
-            <p class="telemetry" data-act4-tag>04.1 / CHARACTERIZATION</p>
-            <h2 class="t-section act2-title" data-act4-title>4-Probe Station &amp; Wafer</h2>
-            <p class="act-copy" data-act4-desc>
-              Quasi-static I–V and pulsed neuromorphic characterization on patterned 100 mm wafers.
-            </p>
-            <div class="panel-actions">
-              <a href="/equipment" class="btn-hairline">Explore Equipment →</a>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- Act V: Directory (static, calm, works with JS disabled) -->
-    <section id="act-5" class="directory container rule-t">
-      <p class="telemetry">05 / DIRECTORY</p>
-      <h2 class="t-section">Resources &amp; Navigation</h2>
-
-      <div class="dir-grid">
-        <a href="/models" class="dir-card rule-box">
-          <span class="telemetry">01</span>
-          <h3>Compact Models</h3>
-          <p>Verilog-A, OSDI/ngspice, and Keysight ADS model datasheets.</p>
-        </a>
-        <a href="/resources" class="dir-card rule-box">
-          <span class="telemetry">02</span>
-          <h3>Guides</h3>
-          <p>Student-facing simulator &amp; OpenVAF/OSDI setup walkthroughs.</p>
-        </a>
-        <a href="/research" class="dir-card rule-box">
-          <span class="telemetry">03</span>
-          <h3>Research</h3>
-          <p>Materials &amp; Devices, Circuits &amp; Systems, Multi-scale modeling.</p>
-        </a>
-        <a href="/equipment" class="dir-card rule-box">
-          <span class="telemetry">04</span>
-          <h3>Equipment</h3>
-          <p>4-Probe Station, Moorfield Sputtering, and Moorfield E-Beam Evaporator.</p>
-        </a>
-        <a
-          href="https://github.com/walislab/fab-recipes"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="dir-card rule-box"
-        >
-          <span class="telemetry">PRIVATE · AUTH</span>
-          <h3>Recipes · auth ↗</h3>
-          <p>Cleanroom travelers, tool SOPs, masks, and metrology (org members).</p>
-        </a>
-        <a
-          href="https://bchakrabarti.wixsite.com/matislab"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="dir-card rule-box"
-        >
-          <span class="telemetry">EXTERNAL</span>
-          <h3>MATIS Lab main site ↗</h3>
-          <p>Main laboratory website at IIT Madras.</p>
-        </a>
       </div>
     </section>
   </div>
+
+  <!-- Act V: Static Student Resource Hub Directory -->
+  <section id="act-5" class="directory container rule-t">
+    <p class="telemetry">05 / STUDENT RESOURCE HUB</p>
+    <h2 class="t-section">Resources &amp; Navigation</h2>
+
+    <div class="dir-grid">
+      <a href="/models" class="dir-card rule-box">
+        <span class="telemetry">01</span>
+        <h3>Compact Models</h3>
+        <p>Verilog-A, OSDI/ngspice, and Keysight ADS model datasheets.</p>
+      </a>
+      <a href="/resources" class="dir-card rule-box">
+        <span class="telemetry">02</span>
+        <h3>Simulation &amp; EDA Guides</h3>
+        <p>Student-facing simulator &amp; OpenVAF/OSDI setup walkthroughs.</p>
+      </a>
+      <a href="/research" class="dir-card rule-box">
+        <span class="telemetry">03</span>
+        <h3>Research</h3>
+        <p>Materials &amp; Devices, Circuits &amp; Systems, Multi-scale modeling.</p>
+      </a>
+      <a href="/publications" class="dir-card rule-box">
+        <span class="telemetry">04</span>
+        <h3>Publications</h3>
+        <p>Peer-reviewed papers, preprints, and BibTeX exports.</p>
+      </a>
+      <a href="/equipment" class="dir-card rule-box">
+        <span class="telemetry">05</span>
+        <h3>Equipment &amp; Facilities</h3>
+        <p>Cascade 4-Probe Station, Moorfield nanoPVD-S10A, and MiniLab 060.</p>
+      </a>
+      <a
+        href="https://github.com/walislab/fab-recipes"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="dir-card rule-box"
+      >
+        <span class="telemetry">PRIVATE · AUTH</span>
+        <h3>Recipes · auth ↗</h3>
+        <p>Cleanroom travelers, tool SOPs, masks, and metrology (org members).</p>
+      </a>
+    </div>
+  </section>
 </BaseLayout>
 
 <script>
-  import { mountOpeningCanvas } from '../home/opening';
   import { detectInitialTier } from '../home/tiers';
   import { readThemeTokens } from '../home/tokens';
   import type { CrossbarSNN } from '../home/snn';
@@ -212,29 +209,23 @@ import Rail from '../components/Rail.astro';
   }
 
   let controller: { snn: CrossbarSNN; dispose: () => void } | null = null;
-  let openingCtrl: { replay: () => void; dispose: () => void } | null = null;
   let loadedDevices: LoadedDevice[] = [];
 
   const ACT4_TOOLS = [
     {
       tag: '04.1 / CHARACTERIZATION',
-      title: '4-Probe Station & Wafer',
-      desc: 'Quasi-static I–V and pulsed neuromorphic characterization on patterned 100 mm wafers.',
+      title: 'Cascade MicroChamber 4-Probe Station',
+      desc: 'Quasi-static I–V and pulsed neuromorphic characterization on patterned 200 mm wafers.',
     },
     {
       tag: '04.2 / DEPOSITION',
-      title: 'Moorfield Sputtering System',
+      title: 'Moorfield nanoPVD-S10A Sputterer',
       desc: 'RF/DC magnetron sputtering of metal electrodes and high-κ / oxide switching layers.',
     },
     {
       tag: '04.3 / DEPOSITION',
-      title: 'Moorfield E-Beam Evaporator',
+      title: 'Moorfield MiniLab 060 E-Beam Evaporator',
       desc: 'High-purity electron-beam evaporation for contact pads, active Ag/Cu electrodes, and gates.',
-    },
-    {
-      tag: '04.4 / DEPOSITION',
-      title: 'CVD 3-Zone Tube Furnace',
-      desc: 'Chemical vapor deposition for 2D TMD monolayers (MoS₂) and high-temperature dielectric annealing.',
     },
   ];
 
@@ -274,12 +265,11 @@ import Rail from '../components/Rail.astro';
   }
 
   async function bootHome() {
-    const openingCanvas = document.querySelector('[data-opening-canvas]') as HTMLCanvasElement | null;
+    const curtain = document.querySelector('[data-act0-curtain]') as HTMLElement | null;
     const loaderHud = document.querySelector('[data-loader-hud]') as HTMLElement | null;
     const pctEl = document.querySelector('[data-loader-pct]') as HTMLElement | null;
     const statusEl = document.querySelector('[data-loader-status]') as HTMLElement | null;
     const voltageEl = document.querySelector('[data-loader-voltage]') as HTMLElement | null;
-    const pageShell = document.querySelector('[data-page-shell]') as HTMLElement | null;
     const heroSvg = document.querySelector('[data-hero-svg]') as SVGSVGElement | null;
     const heroTitleSlot = document.querySelector('[data-hero-title-slot]') as HTMLElement | null;
     const sceneZone = document.querySelector('[data-scene-zone]') as HTMLElement | null;
@@ -289,31 +279,40 @@ import Rail from '../components/Rail.astro';
     loadedDevices = await loadAllDevices();
     if (loadedDevices.length > 0) setActiveChapter(0);
 
-    const chunkPromise =
-      sceneZone && sceneCanvas
-        ? tier === 'T3' || tier === 'T2'
-          ? import('../home/scene/foundation').then(({ mountSceneFoundation }) => {
-              controller = mountSceneFoundation(sceneCanvas, sceneZone, tier, loadedDevices);
-            })
-          : tier === 'T1'
-            ? import('../home/fallback2d/engine').then(({ mountFallback2D }) => {
-                controller = mountFallback2D(sceneCanvas, sceneZone);
-              })
-            : Promise.resolve()
-        : Promise.resolve();
-
-    if (openingCanvas && loaderHud && pctEl && statusEl && voltageEl && pageShell && heroTitleSlot) {
-      openingCtrl = mountOpeningCanvas({
-        canvas: openingCanvas,
+    if (
+      (tier === 'T3' || tier === 'T2') &&
+      sceneZone &&
+      sceneCanvas &&
+      curtain &&
+      loaderHud &&
+      pctEl &&
+      statusEl &&
+      voltageEl &&
+      heroTitleSlot
+    ) {
+      const { mountSceneFoundation } = await import('../home/scene/foundation');
+      controller = await mountSceneFoundation({
+        canvas: sceneCanvas,
+        sceneZone,
+        curtain,
         hud: loaderHud,
         pctEl,
         statusEl,
         voltageEl,
-        pageShell,
         heroSvg,
         heroTitleSlot,
-        waitForScene: chunkPromise,
+        initialTier: tier,
       });
+    } else if (tier === 'T1' && sceneZone && sceneCanvas) {
+      if (curtain) curtain.classList.add('is-lifted');
+      if (loaderHud) loaderHud.hidden = true;
+      if (heroSvg) heroSvg.classList.add('is-writing');
+      const { mountFallback2D } = await import('../home/fallback2d/engine');
+      controller = mountFallback2D(sceneCanvas, sceneZone);
+    } else {
+      if (curtain) curtain.classList.add('is-lifted');
+      if (loaderHud) loaderHud.hidden = true;
+      if (heroSvg) heroSvg.classList.add('is-writing');
     }
 
     window.addEventListener('matis:chapter-change', ((e: CustomEvent<{ index: number }>) => {
@@ -388,34 +387,26 @@ import Rail from '../components/Rail.astro';
   window.addEventListener('pagehide', () => {
     controller?.dispose();
     controller = null;
-    openingCtrl?.dispose();
-    openingCtrl = null;
   });
 </script>
 
 <style>
-  .page-shell {
-    visibility: hidden;
-    opacity: 0;
-    transition: opacity 420ms var(--ease-ui);
-  }
-  .page-shell.is-ready {
-    visibility: visible;
-    opacity: 1;
-  }
-
-  .opening-canvas {
+  .act0-curtain {
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100vh;
-    z-index: 95;
+    z-index: 80;
+    background-color: var(--paper);
+    transition: opacity 420ms var(--ease-ui);
+  }
+  .act0-curtain.is-lifted {
+    opacity: 0;
     pointer-events: none;
   }
+
   .loader-overlay {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: 95;
     background-color: transparent;
     display: grid;
     place-items: center;
@@ -461,7 +452,18 @@ import Rail from '../components/Rail.astro';
     padding: 0.3rem 0.6rem;
   }
 
+  .scene-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 85;
+  }
+
   .hero {
+    position: relative;
+    z-index: 2;
     min-height: 100svh;
     display: flex;
     flex-direction: column;
@@ -523,22 +525,15 @@ import Rail from '../components/Rail.astro';
 
   .scene-zone {
     position: relative;
-  }
-  .scene-canvas {
-    position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100vh;
-    pointer-events: none;
-    z-index: 1;
+    z-index: 2;
   }
   .act-sticky {
     position: relative;
     z-index: 2;
   }
   .act-2 { min-height: 360vh; }
-  .act-3 { min-height: 240vh; }
-  .act-4 { min-height: 280vh; }
+  .act-3 { min-height: 300vh; }
+  .act-4 { min-height: 260vh; }
 
   .sticky-frame {
     position: sticky;
@@ -546,12 +541,12 @@ import Rail from '../components/Rail.astro';
     padding-block: 2rem;
   }
   .act-panel {
-    max-width: 540px;
-    padding: 1.5rem;
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    max-width: 520px;
+    padding: 1.4rem;
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
   }
   .act2-title {
-    font-size: clamp(26px, 3.6vw, 40px);
+    font-size: clamp(24px, 3.2vw, 36px);
     margin-bottom: 0.75rem;
   }
   .act-copy {
@@ -595,7 +590,7 @@ import Rail from '../components/Rail.astro';
 
   .directory {
     position: relative;
-    z-index: 5;
+    z-index: 88;
     padding-block: 4rem 2rem;
     background: var(--paper);
   }

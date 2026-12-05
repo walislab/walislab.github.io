@@ -1,308 +1,125 @@
-import {
-  BoxGeometry,
-  BufferGeometry,
-  CatmullRomCurve3,
-  Color,
-  ConeGeometry,
-  CylinderGeometry,
-  EdgesGeometry,
-  Float32BufferAttribute,
-  Group,
-  InstancedMesh,
-  LineBasicMaterial,
-  LineSegments,
-  Matrix4,
-  Mesh,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-  QuadraticBezierCurve3,
-  SphereGeometry,
-  TorusGeometry,
-  TubeGeometry,
-  Vector3,
-} from 'three';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { upgradeCellMaterials } from './filamentGrowth';
 import type { ThemeTokens } from '../tokens';
 
 export interface Act4BenchRig {
-  group: Group;
-  toolX: [number, number, number, number];
-  update: (act4Progress: number, timeSec: number) => void;
+  group: THREE.Group;
+  toolX: [number, number, number];
+  crossbarLandingOffset: THREE.Vector3;
+  update: (timeSec: number) => void;
   setTheme: (tokens: ThemeTokens) => void;
   dispose: () => void;
 }
 
 /**
- * Act IV Bench & Cleanroom Tools (in Act IV local coords, scaled by 7.5 in world):
- *  x =  0 -> 4-Probe Station on iridescent 100mm Silicon Wafer
- *  x = 24 -> Moorfield Sputtering System (cutaway bell jar + glowing Ar+ plasma ring + sputter flux)
- *  x = 48 -> Moorfield E-Beam Evaporator (cutaway chamber + 270 deg e-beam arc + vapor cone + dome)
- *  x = 72 -> CVD 3-Zone Tube Furnace (quartz process tube + glowing heater coils + precursor gas flow)
+ * Act IV: 3-Tool Cleanroom Bay (.glb assets, CVD removed per v5 Section 1.4):
+ *  x =  0 -> Cascade MicroChamber 4-Probe Station (probe-station-4p.glb)
+ *  x = 18 -> Moorfield nanoPVD-S10A Sputterer (moorfield-nanopvd-sputter.glb + Ar+ plasma torus)
+ *  x = 36 -> Moorfield MiniLab 060 E-Beam Evaporator (moorfield-ebeam.glb + 270 deg e-beam arc + plume)
  */
-export function createAct4BenchRig(tokens: ThemeTokens): Act4BenchRig {
-  const group = new Group();
-  const toolX: [number, number, number, number] = [0, 24, 48, 72];
-  const geos: BufferGeometry[] = [];
-  const mats: Array<MeshStandardMaterial | MeshPhysicalMaterial | LineBasicMaterial> = [];
+export async function loadAct4BenchRig(
+  loader: GLTFLoader,
+  tokens: ThemeTokens
+): Promise<Act4BenchRig> {
+  const group = new THREE.Group();
+  const toolX: [number, number, number] = [0, 18, 36];
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
 
-  const siliconMat = new MeshStandardMaterial({
-    color: new Color(tokens.surface),
-    metalness: 0.78,
+  const [probeGltf, sputterGltf, ebeamGltf] = await Promise.all([
+    loader.loadAsync('/models/probe-station-4p.glb'),
+    loader.loadAsync('/models/moorfield-nanopvd-sputter.glb'),
+    loader.loadAsync('/models/moorfield-ebeam.glb'),
+  ]);
+
+  const fxMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(tokens.acc),
+    emissive: new THREE.Color(tokens.acc),
+    emissiveIntensity: 1.8,
     roughness: 0.2,
   });
-  const waferMat = new MeshPhysicalMaterial({
-    color: new Color(tokens.minor),
-    metalness: 0.85,
-    roughness: 0.14,
-    iridescence: 1.0,
-    iridescenceIOR: 1.85,
-    clearcoat: 0.8,
-  });
-  const glassMat = new MeshPhysicalMaterial({
-    color: new Color(tokens.minor),
-    metalness: 0.05,
-    roughness: 0.08,
+  const plumeMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(tokens.acc),
+    emissive: new THREE.Color(tokens.acc),
+    emissiveIntensity: 0.65,
     transparent: true,
     opacity: 0.24,
-    clearcoat: 1.0,
     depthWrite: false,
   });
-  const goldMat = new MeshStandardMaterial({
-    color: new Color('#D4AF37'),
-    metalness: 0.92,
-    roughness: 0.18,
-  });
-  const accEmissiveMat = new MeshStandardMaterial({
-    color: new Color(tokens.acc),
-    emissive: new Color(tokens.acc),
-    emissiveIntensity: 1.5,
-    roughness: 0.2,
-  });
-  const edgeMat = new LineBasicMaterial({ color: new Color(tokens.ink), transparent: true, opacity: 0.5 });
-  mats.push(siliconMat, waferMat, glassMat, goldMat, accEmissiveMat, edgeMat);
+  mats.push(fxMat, plumeMat);
 
-  // =========================================================================
-  // 0. x = 0: 4-Probe Station + Iridescent Wafer
-  // =========================================================================
-  const probeStation = new Group();
-  probeStation.position.x = toolX[0];
-
-  const dieGeo = new BoxGeometry(3.2, 0.25, 3.2);
-  const dieEdges = new EdgesGeometry(dieGeo);
-  const pkgGeo = new BoxGeometry(5.2, 0.18, 5.2);
-  const pkgEdges = new EdgesGeometry(pkgGeo);
-  const waferGeo = new CylinderGeometry(8.5, 8.5, 0.22, 64);
-  const waferEdges = new EdgesGeometry(waferGeo);
-  geos.push(dieGeo, dieEdges, pkgGeo, pkgEdges, waferGeo, waferEdges);
-
-  probeStation.add(new Mesh(dieGeo, siliconMat), new LineSegments(dieEdges, edgeMat));
-  const pkgMesh = new Mesh(pkgGeo, siliconMat);
-  pkgMesh.position.y = -0.2;
-  const pkgLines = new LineSegments(pkgEdges, edgeMat);
-  pkgLines.position.y = -0.2;
-  probeStation.add(pkgMesh, pkgLines);
-
-  const waferMesh = new Mesh(waferGeo, waferMat);
-  waferMesh.position.y = -0.46;
-  const waferLines = new LineSegments(waferEdges, edgeMat);
-  waferLines.position.y = -0.46;
-  probeStation.add(waferMesh, waferLines);
-
-  const gridPts: number[] = [];
-  const R = 8.2;
-  for (let i = -7; i <= 7; i += 1.4) {
-    const chord = Math.sqrt(Math.max(0, R * R - i * i));
-    gridPts.push(-chord, -0.34, i, chord, -0.34, i);
-    gridPts.push(i, -0.34, -chord, i, -0.34, chord);
+  // 1. Cascade 4-Probe Station (aligned so Anchor_Crossbar_Landing sits at (0,0,0))
+  const probeRoot = probeGltf.scene;
+  upgradeCellMaterials(probeRoot);
+  const landing = probeRoot.getObjectByName('Anchor_Crossbar_Landing');
+  const landingPos = new THREE.Vector3();
+  if (landing) {
+    landing.getWorldPosition(landingPos);
+    probeRoot.position.set(-landingPos.x, -landingPos.y, -landingPos.z);
   }
-  const gridGeo = new BufferGeometry();
-  gridGeo.setAttribute('position', new Float32BufferAttribute(gridPts, 3));
-  geos.push(gridGeo);
-  probeStation.add(new LineSegments(gridGeo, edgeMat));
+  group.add(probeRoot);
 
-  for (let i = -2; i <= 2; i++) {
-    const off = i * 0.55;
-    for (const sign of [-1, 1]) {
-      const c = new QuadraticBezierCurve3(
-        new Vector3(off, 0.14, sign * 1.4),
-        new Vector3(off * 1.25, 0.55, sign * 1.9),
-        new Vector3(off * 1.4, -0.1, sign * 2.35)
-      );
-      const bGeo = new TubeGeometry(c, 10, 0.024, 6, false);
-      geos.push(bGeo);
-      probeStation.add(new Mesh(bGeo, goldMat));
-    }
+  // 2. Moorfield nanoPVD-S10A Sputterer (x = 18) + Ar+ plasma torus at Anchor_Plasma_Core
+  const sputterRoot = sputterGltf.scene;
+  upgradeCellMaterials(sputterRoot);
+  sputterRoot.position.set(toolX[1], 0, 0);
+  const plasmaAnchor = sputterRoot.getObjectByName('Anchor_Plasma_Core');
+  const plasmaGeo = new THREE.TorusGeometry(0.45, 0.06, 12, 32);
+  geos.push(plasmaGeo);
+  const plasmaRing = new THREE.Mesh(plasmaGeo, fxMat);
+  plasmaRing.rotation.x = Math.PI / 2;
+  if (plasmaAnchor) {
+    plasmaAnchor.add(plasmaRing);
+  } else {
+    plasmaRing.position.set(0, 1.4, 0);
+    sputterRoot.add(plasmaRing);
   }
+  group.add(sputterRoot);
 
-  const needlesGroup = new Group();
-  const armGeo = new CylinderGeometry(0.05, 0.08, 5.8, 10);
-  const tipGeo = new ConeGeometry(0.05, 0.7, 10);
-  geos.push(armGeo, tipGeo);
-  for (const ang of [0.25, Math.PI - 0.25, Math.PI + 0.25, -0.25]) {
-    const holder = new Group();
-    holder.rotation.y = ang;
-    const arm = new Mesh(armGeo, siliconMat);
-    arm.position.set(3.8, 1.45, 0);
-    arm.rotation.z = Math.PI * 0.42;
-    const tip = new Mesh(tipGeo, accEmissiveMat);
-    tip.position.set(1.05, 0.35, 0);
-    tip.rotation.z = Math.PI * 0.85;
-    holder.add(arm, tip);
-    needlesGroup.add(holder);
-  }
-  probeStation.add(needlesGroup);
-  group.add(probeStation);
+  // 3. Moorfield MiniLab 060 E-Beam Evaporator (x = 36) + 270 deg arc & vapor plume
+  const ebeamRoot = ebeamGltf.scene;
+  upgradeCellMaterials(ebeamRoot);
+  ebeamRoot.position.set(toolX[2], 0, 0);
+  const ebOrig = ebeamRoot.getObjectByName('Anchor_EBeam_Origin');
+  const ebStage = ebeamRoot.getObjectByName('Anchor_Substrate_Stage');
+  const p0 = ebOrig ? ebOrig.position.clone() : new THREE.Vector3(-0.35, 0.7, 0);
+  const p1 = ebStage ? ebStage.position.clone() : new THREE.Vector3(0, 1.75, 0);
 
-  // =========================================================================
-  // 1. x = 24: Moorfield Sputtering System (Cutaway Chamber + Ar+ Plasma Ring)
-  // =========================================================================
-  const sputterGroup = new Group();
-  sputterGroup.position.x = toolX[1];
-
-  const baseGeo = new CylinderGeometry(6.2, 6.5, 1.2, 32);
-  const jarGeo = new CylinderGeometry(5.6, 5.6, 8.0, 32, 1, true);
-  const jarEdges = new EdgesGeometry(jarGeo);
-  const chuckGeo = new CylinderGeometry(3.4, 3.4, 0.4, 32);
-  const targetGeo = new CylinderGeometry(2.2, 2.2, 0.4, 32);
-  const plasmaGeo = new TorusGeometry(1.8, 0.22, 12, 36);
-  geos.push(baseGeo, jarGeo, jarEdges, chuckGeo, targetGeo, plasmaGeo);
-
-  const sBase = new Mesh(baseGeo, siliconMat);
-  sBase.position.y = -3.4;
-  const sJar = new Mesh(jarGeo, glassMat);
-  sJar.position.y = 1.2;
-  const sJarLines = new LineSegments(jarEdges, edgeMat);
-  sJarLines.position.y = 1.2;
-
-  const sChuck = new Mesh(chuckGeo, waferMat);
-  sChuck.position.y = -2.0;
-  const sTarget = new Mesh(targetGeo, goldMat);
-  sTarget.position.y = 4.4;
-  const sPlasma = new Mesh(plasmaGeo, accEmissiveMat);
-  sPlasma.rotation.x = Math.PI / 2;
-  sPlasma.position.y = 3.8;
-  sputterGroup.add(sBase, sJar, sJarLines, sChuck, sTarget, sPlasma);
-
-  const atomGeo = new SphereGeometry(0.09, 6, 6);
-  geos.push(atomGeo);
-  const atomCount = 36;
-  const sputterAtoms = new InstancedMesh(atomGeo, accEmissiveMat, atomCount);
-  sputterGroup.add(sputterAtoms);
-  group.add(sputterGroup);
-
-  // =========================================================================
-  // 2. x = 48: Moorfield E-Beam Evaporator (270 deg E-Beam Arc + Vapor Cone)
-  // =========================================================================
-  const ebeamGroup = new Group();
-  ebeamGroup.position.x = toolX[2];
-
-  const eChamberGeo = new CylinderGeometry(5.8, 5.8, 9.0, 32, 1, true);
-  const eChamberEdges = new EdgesGeometry(eChamberGeo);
-  const hearthGeo = new CylinderGeometry(1.4, 1.6, 0.8, 24);
-  const domeGeo = new CylinderGeometry(4.2, 4.8, 1.0, 32);
-  const eBeamCurve = new CatmullRomCurve3([
-    new Vector3(-2.6, -2.5, 0),
-    new Vector3(-2.2, -1.1, 0),
-    new Vector3(-0.9, -0.6, 0),
-    new Vector3(0.0, -2.1, 0),
+  const arcCurve = new THREE.CatmullRomCurve3([
+    p0.clone().add(new THREE.Vector3(-0.35, -0.15, 0)),
+    p0.clone().add(new THREE.Vector3(-0.2, 0.22, 0)),
+    p0.clone(),
   ]);
-  const eBeamArcGeo = new TubeGeometry(eBeamCurve, 24, 0.11, 8, false);
-  const vaporConeGeo = new ConeGeometry(3.8, 5.4, 24, 1, true);
-  geos.push(eChamberGeo, eChamberEdges, hearthGeo, domeGeo, eBeamArcGeo, vaporConeGeo);
+  const arcGeo = new THREE.TubeGeometry(arcCurve, 20, 0.035, 8, false);
+  const plumeH = Math.max(0.4, p1.y - p0.y);
+  const plumeGeo = new THREE.ConeGeometry(0.55, plumeH, 24, 1, true);
+  geos.push(arcGeo, plumeGeo);
 
-  const eChamber = new Mesh(eChamberGeo, glassMat);
-  eChamber.position.y = 1.0;
-  const eLines = new LineSegments(eChamberEdges, edgeMat);
-  eLines.position.y = 1.0;
-  const eBase = new Mesh(baseGeo, siliconMat);
-  eBase.position.y = -3.8;
-  const eHearth = new Mesh(hearthGeo, goldMat);
-  eHearth.position.y = -2.6;
-  const eDome = new Mesh(domeGeo, waferMat);
-  eDome.position.y = 4.4;
-  const eArc = new Mesh(eBeamArcGeo, accEmissiveMat);
-  const vaporCone = new Mesh(vaporConeGeo, glassMat);
-  vaporCone.rotation.x = Math.PI;
-  vaporCone.position.y = 0.8;
-
-  ebeamGroup.add(eBase, eChamber, eLines, eHearth, eDome, eArc, vaporCone);
-  group.add(ebeamGroup);
-
-  // =========================================================================
-  // 3. x = 72: CVD 3-Zone Tube Furnace (Quartz Tube + Heater Coils + Gas Flow)
-  // =========================================================================
-  const cvdGroup = new Group();
-  cvdGroup.position.x = toolX[3];
-
-  const quartzGeo = new CylinderGeometry(2.1, 2.1, 13.0, 32, 1, true);
-  quartzGeo.rotateZ(Math.PI / 2);
-  const quartzEdges = new EdgesGeometry(quartzGeo);
-  const coilGeo = new TorusGeometry(2.55, 0.16, 10, 32);
-  coilGeo.rotateY(Math.PI / 2);
-  const boatGeo = new BoxGeometry(4.2, 0.3, 1.8);
-  const cvdStandGeo = new BoxGeometry(10.5, 1.4, 5.5);
-  geos.push(quartzGeo, quartzEdges, coilGeo, boatGeo, cvdStandGeo);
-
-  const cvdStand = new Mesh(cvdStandGeo, siliconMat);
-  cvdStand.position.y = -3.2;
-  const quartzTube = new Mesh(quartzGeo, glassMat);
-  const quartzLines = new LineSegments(quartzEdges, edgeMat);
-  const waferBoat = new Mesh(boatGeo, waferMat);
-  waferBoat.position.y = -0.7;
-  cvdGroup.add(cvdStand, quartzTube, quartzLines, waferBoat);
-
-  for (let z = -4.2; z <= 4.2; z += 1.4) {
-    const coil = new Mesh(coilGeo, accEmissiveMat);
-    coil.position.x = z;
-    cvdGroup.add(coil);
-  }
-
-  const gasCount = 28;
-  const gasParticles = new InstancedMesh(atomGeo, accEmissiveMat, gasCount);
-  cvdGroup.add(gasParticles);
-  group.add(cvdGroup);
-
-  const dummy = new Matrix4();
+  const arcMesh = new THREE.Mesh(arcGeo, fxMat);
+  const plumeMesh = new THREE.Mesh(plumeGeo, plumeMat);
+  plumeMesh.rotation.x = Math.PI;
+  plumeMesh.position.set(p0.x, p0.y + plumeH * 0.5, p0.z);
+  ebeamRoot.add(arcMesh, plumeMesh);
+  group.add(ebeamRoot);
 
   return {
     group,
     toolX,
-    update(act4Progress: number, timeSec: number) {
-      const lift = Math.max(0, 1 - act4Progress * 2.5) * 0.8;
-      needlesGroup.position.y = lift;
-      probeStation.rotation.y = act4Progress * 0.3;
-
-      // Animate Moorfield Sputter chuck & descending atoms
-      sChuck.rotation.y = timeSec * 0.8;
-      sPlasma.scale.setScalar(0.95 + 0.08 * Math.sin(timeSec * 6));
-      for (let i = 0; i < atomCount; i++) {
-        const fall = ((timeSec * 1.4 + i / atomCount) % 1);
-        const ang = i * 2.1 + timeSec * 0.6;
-        const rad = 0.6 + fall * 2.2;
-        dummy.makeTranslation(Math.cos(ang) * rad, 3.8 - fall * 5.6, Math.sin(ang) * rad);
-        sputterAtoms.setMatrixAt(i, dummy);
-      }
-      sputterAtoms.instanceMatrix.needsUpdate = true;
-
-      // Animate Moorfield E-Beam planetary dome
-      eDome.rotation.y = -timeSec * 0.5;
-
-      // Animate CVD precursor gas flow along quartz tube
-      for (let i = 0; i < gasCount; i++) {
-        const flow = ((timeSec * 0.9 + i / gasCount) % 1) * 12.0 - 6.0;
-        const y = Math.sin(i * 3.7 + timeSec * 2) * 1.1;
-        const z = Math.cos(i * 2.3 + timeSec * 2) * 1.1;
-        dummy.makeTranslation(flow, y, z);
-        gasParticles.setMatrixAt(i, dummy);
-      }
-      gasParticles.instanceMatrix.needsUpdate = true;
+    crossbarLandingOffset: landingPos,
+    update(timeSec: number) {
+      plasmaRing.scale.setScalar(0.92 + 0.1 * Math.sin(timeSec * 6.5));
+      plumeMesh.scale.set(
+        0.95 + 0.05 * Math.sin(timeSec * 4.2),
+        1,
+        0.95 + 0.05 * Math.cos(timeSec * 4.2)
+      );
     },
     setTheme(t: ThemeTokens) {
-      siliconMat.color.set(t.surface);
-      waferMat.color.set(t.minor);
-      glassMat.color.set(t.minor);
-      accEmissiveMat.color.set(t.acc);
-      accEmissiveMat.emissive.set(t.acc);
-      edgeMat.color.set(t.ink);
+      fxMat.color.set(t.acc);
+      fxMat.emissive.set(t.acc);
+      plumeMat.color.set(t.acc);
+      plumeMat.emissive.set(t.acc);
     },
     dispose() {
       geos.forEach((g) => g.dispose());
