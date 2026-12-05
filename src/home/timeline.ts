@@ -21,22 +21,22 @@ export const ACT1_STOP: CameraStop = {
 };
 
 export const ACT2_STOPS: CameraStop[] = [
-  { cam: new THREE.Vector3(-16.2, 2.2, 5.4), look: new THREE.Vector3(-15.7, 0.85, 0), fov: 28 },
-  { cam: new THREE.Vector3(-11.2, 2.2, 5.4), look: new THREE.Vector3(-10.7, 0.85, 0), fov: 28 },
-  { cam: new THREE.Vector3(-6.2, 2.2, 5.4), look: new THREE.Vector3(-5.7, 0.85, 0), fov: 28 },
-  { cam: new THREE.Vector3(-1.2, 2.2, 5.4), look: new THREE.Vector3(-0.7, 0.85, 0), fov: 28 },
+  { cam: new THREE.Vector3(-17.4, 2.5, 7.6), look: new THREE.Vector3(-16.5, 0.85, 0), fov: 28 },
+  { cam: new THREE.Vector3(-12.4, 2.5, 7.6), look: new THREE.Vector3(-11.5, 0.85, 0), fov: 28 },
+  { cam: new THREE.Vector3(-7.4, 2.5, 7.6), look: new THREE.Vector3(-6.5, 0.85, 0), fov: 28 },
+  { cam: new THREE.Vector3(-2.4, 2.5, 7.6), look: new THREE.Vector3(-1.5, 0.85, 0), fov: 28 },
 ];
 
 export const ACT3_STOP: CameraStop = {
-  cam: new THREE.Vector3(-2.5, 19.0, 36.0),
-  look: new THREE.Vector3(-2.0, 0.5, 0),
+  cam: new THREE.Vector3(-8.0, 22.0, 44.0),
+  look: new THREE.Vector3(-6.0, 0.5, 0),
   fov: 38,
 };
 
 export const ACT4_STOPS: CameraStop[] = [
-  { cam: new THREE.Vector3(-4.0, 34.0, 68.0), look: new THREE.Vector3(-2.0, 2.0, 0), fov: 42 },
-  { cam: new THREE.Vector3(318, 28.0, 68.0), look: new THREE.Vector3(322, 12.0, 0), fov: 42 },
-  { cam: new THREE.Vector3(642, 28.0, 68.0), look: new THREE.Vector3(646, 12.0, 0), fov: 42 },
+  { cam: new THREE.Vector3(-26.0, 42.0, 118.0), look: new THREE.Vector3(-22.0, 8.0, 0), fov: 42 },
+  { cam: new THREE.Vector3(298.0, 36.0, 122.0), look: new THREE.Vector3(302.0, 16.0, 0), fov: 42 },
+  { cam: new THREE.Vector3(622.0, 36.0, 122.0), look: new THREE.Vector3(626.0, 16.0, 0), fov: 42 },
 ];
 
 /**

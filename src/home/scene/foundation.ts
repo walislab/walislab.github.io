@@ -123,6 +123,7 @@ export async function mountSceneFoundation(opts: {
 
   const c3 = createAct3CrossbarRig(rig.sioxUnitCell, tokens);
   c3.group.scale.setScalar(0.75);
+  c3.group.visible = false;
   act3 = c3;
   scene.add(c3.group);
 
@@ -143,6 +144,7 @@ export async function mountSceneFoundation(opts: {
     }
     bench.group.scale.setScalar(18.0);
     bench.group.position.set(0, -1.8, 0);
+    bench.group.visible = false;
     act4 = bench;
     act4Models = bench.group.children.filter((c) => c.type === 'Group');
     scene.add(bench.group);
@@ -330,17 +332,24 @@ export async function mountSceneFoundation(opts: {
     }
 
     if (act3) {
-      snnAccum += dt;
-      if (snnAccum >= 0.025) {
-        snnAccum = 0;
-        snn.step();
-        if (r3 && r3.top <= vh && r3.bottom >= 0) {
-          window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
+      const inAct3Or4 = Boolean(r3 && r3.top <= vh * 0.65);
+      act3.group.visible = inAct3Or4;
+      if (inAct3Or4) {
+        snnAccum += dt;
+        if (snnAccum >= 0.025) {
+          snnAccum = 0;
+          snn.step();
+          if (r3 && r3.top <= vh && r3.bottom >= 0) {
+            window.dispatchEvent(new CustomEvent('matis:snn-tick', { detail: { snn } }));
+          }
         }
+        act3.update(snn, tokens, now / 1000);
       }
-      act3.update(snn, tokens, now / 1000);
     }
-    act4?.update(now / 1000);
+    if (act4) {
+      act4.group.visible = Boolean(r4 && r4.top <= vh * 0.95);
+      act4.update(now / 1000);
+    }
 
     smoothCam.lerp(desiredCam, damp);
     smoothLook.lerp(desiredLook, damp);
