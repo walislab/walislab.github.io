@@ -2,27 +2,40 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Rail from '../components/Rail.astro';
 import Scope from '../components/Scope.astro';
+import bakedFilament from '../home/baked-filament.json';
+
+const filamentPath = bakedFilament.variants[0].d;
 ---
 
 <BaseLayout
   title="MATIS Lab — IIT Madras"
   description="Materials and Advanced Technologies for Integrated Systems (MATIS), Dept. of Electrical Engineering, IIT Madras."
 >
-  <!-- Inline Zero-Flash Curtain (covers page at ms = 0; skipped synchronously on repeat visit / reduced-motion) -->
-  <div id="act0-curtain" class="act0-curtain" data-act0-curtain aria-hidden="true"></div>
-
-  <!-- Act 0 HUD (over the persistent WebGL canvas during electroforming) -->
-  <section id="act-0" class="loader-overlay" data-loader-hud aria-label="Electroforming loading buffer">
-    <div class="loader-hud container">
+  <!-- Act 0: Pure Inline HTML/SVG/CSS Loading Buffer (Zero WebGL at first paint, zero flash) -->
+  <section id="act-0" class="act0-stage" data-act0 aria-label="Electroforming loading buffer">
+    <div class="act0-hud container">
       <div class="loader-top telemetry">
         <span>TE · TiN (+V)</span>
         <span data-loader-status>ELECTROFORMING · DIELECTRIC BREAKDOWN</span>
         <span data-loader-pct class="num">0%</span>
       </div>
-      <div class="loader-spacer"></div>
+
+      <div class="act0-gap">
+        <div class="act0-elec act0-elec-left" data-elec-left>
+          <span class="telemetry">TE</span>
+        </div>
+        <svg viewBox={bakedFilament.viewBox} class="act0-filament-svg" data-act0-svg preserveAspectRatio="none" aria-hidden="true">
+          <path d={filamentPath} class="fil-glow" data-fil-glow />
+          <path d={filamentPath} class="fil-core" data-fil-core />
+        </svg>
+        <div class="act0-elec act0-elec-right" data-elec-right>
+          <span class="telemetry">BE</span>
+        </div>
+      </div>
+
       <div class="loader-bottom telemetry">
         <span>BE · Pt (GND)</span>
-        <span data-loader-voltage class="num">V_FORM +0.00 V · I_CC 100 µA</span>
+        <span data-loader-voltage class="num">V_FORM +0.00 V · I_CC = 100 µA</span>
       </div>
     </div>
   </section>
@@ -31,13 +44,13 @@ import Scope from '../components/Scope.astro';
     (function () {
       try {
         var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var replay = window.location.search.indexOf('replay=1') !== -1;
-        var seen = sessionStorage.getItem('matis-intro-seen') === '1';
-        if (reduced || (seen && !replay)) {
-          var c = document.getElementById('act0-curtain');
-          var h = document.getElementById('act-0');
-          if (c) c.classList.add('is-lifted');
-          if (h) h.hidden = true;
+        var q = window.location.search;
+        var force = q.indexOf('intro=1') !== -1 || q.indexOf('replay=1') !== -1;
+        var seen = localStorage.getItem('matis:intro:v1') === '1';
+        if (reduced || (seen && !force)) {
+          document.documentElement.classList.add('skip-intro');
+        } else {
+          document.documentElement.classList.add('is-forming');
         }
       } catch (e) {}
     })();
@@ -46,7 +59,7 @@ import Scope from '../components/Scope.astro';
   <!-- Debug overlay (toggle with 'D' key) -->
   <div id="matis-debug" class="debug-overlay t-mono" hidden aria-live="polite"></div>
 
-  <!-- Single Persistent Three.js Canvas (Act 0 -> Act I -> Act II -> Act III -> Act IV) -->
+  <!-- WebGL Canvas (warms up in background during Act 0; fades in seamlessly at Act I -> II) -->
   <canvas class="scene-canvas" data-scene-canvas aria-label="MATIS Lab 3D nanoscale-to-cleanroom visualization"></canvas>
 
   <!-- Zeiss-style dynamic scale bar -->
@@ -54,7 +67,7 @@ import Scope from '../components/Scope.astro';
 
   <Rail />
 
-  <!-- Act I: Hero (100svh, MATIS SVG stroke-write above filament, full form below) -->
+  <!-- Act I: Pure Inline HTML/SVG Hero (100svh) -->
   <section id="act-1" class="hero container">
     <div class="hero-top telemetry">
       <span>DEPARTMENT OF ELECTRICAL ENGINEERING · IIT MADRAS</span>
@@ -71,9 +84,15 @@ import Scope from '../components/Scope.astro';
           aria-label="MATIS"
         >
           <text x="0" y="106" class="matis-stroke-text">MATIS</text>
+          <circle cx="0" cy="70" r="4.5" class="matis-write-head" data-write-head />
         </svg>
       </div>
-      <div class="hero-filament-slot" aria-hidden="true"></div>
+      <div class="hero-filament-slot">
+        <svg viewBox={bakedFilament.viewBox} class="hero-filament-svg" preserveAspectRatio="none" aria-hidden="true">
+          <path d={filamentPath} class="fil-glow" />
+          <path d={filamentPath} class="fil-core" />
+        </svg>
+      </div>
       <p class="hero-fullform">
         Materials and Advanced Technologies for Integrated Systems
       </p>
@@ -114,7 +133,7 @@ import Scope from '../components/Scope.astro';
           <p class="telemetry">03 / 21 × 7 NEURAL CROSSBAR</p>
           <h2 class="t-section act2-title">Spiking STDP Array</h2>
           <p class="act-copy">
-            Spikes train online STDP weights across 147 tiled 3-layer cells to spell <strong>M-A-T-I-S</strong>.
+            Illustrative training: spikes train online STDP weights across 147 tiled 3-layer cells to spell <strong>M-A-T-I-S</strong>.
           </p>
           <div class="snn-rows" role="group" aria-label="Crossbar wordline rows">
             {[0, 1, 2, 3, 4, 5, 6].map((r) => (
@@ -265,13 +284,12 @@ import Scope from '../components/Scope.astro';
   }
 
   async function bootHome() {
-    const curtain = document.querySelector('[data-act0-curtain]') as HTMLElement | null;
-    const loaderHud = document.querySelector('[data-loader-hud]') as HTMLElement | null;
+    const act0 = document.querySelector('[data-act0]') as HTMLElement | null;
     const pctEl = document.querySelector('[data-loader-pct]') as HTMLElement | null;
     const statusEl = document.querySelector('[data-loader-status]') as HTMLElement | null;
     const voltageEl = document.querySelector('[data-loader-voltage]') as HTMLElement | null;
+    const act0Svg = document.querySelector('[data-act0-svg]') as SVGSVGElement | null;
     const heroSvg = document.querySelector('[data-hero-svg]') as SVGSVGElement | null;
-    const heroTitleSlot = document.querySelector('[data-hero-title-slot]') as HTMLElement | null;
     const sceneZone = document.querySelector('[data-scene-zone]') as HTMLElement | null;
     const sceneCanvas = document.querySelector('[data-scene-canvas]') as HTMLCanvasElement | null;
 
@@ -279,41 +297,80 @@ import Scope from '../components/Scope.astro';
     loadedDevices = await loadAllDevices();
     if (loadedDevices.length > 0) setActiveChapter(0);
 
-    if (
-      (tier === 'T3' || tier === 'T2') &&
-      sceneZone &&
-      sceneCanvas &&
-      curtain &&
-      loaderHud &&
-      pctEl &&
-      statusEl &&
-      voltageEl &&
-      heroTitleSlot
-    ) {
-      const { mountSceneFoundation } = await import('../home/scene/foundation');
-      controller = await mountSceneFoundation({
-        canvas: sceneCanvas,
-        sceneZone,
-        curtain,
-        hud: loaderHud,
-        pctEl,
-        statusEl,
-        voltageEl,
-        heroSvg,
-        heroTitleSlot,
-        initialTier: tier,
+    const skipIntro = document.documentElement.classList.contains('skip-intro');
+    let assetFrac = 0;
+
+    // Start Three.js / 2D fallback in background while Act 0 SVG runs
+    const scenePromise =
+      (tier === 'T3' || tier === 'T2') && sceneZone && sceneCanvas
+        ? import('../home/scene/foundation').then(({ mountSceneFoundation }) =>
+            mountSceneFoundation({
+              canvas: sceneCanvas,
+              initialTier: tier,
+              onAssetMilestone: (f) => {
+                assetFrac = f;
+              },
+            }).then((ctrl) => {
+              controller = ctrl;
+            })
+          )
+        : tier === 'T1' && sceneZone && sceneCanvas
+          ? import('../home/fallback2d/engine').then(({ mountFallback2D }) => {
+              controller = mountFallback2D(sceneCanvas, sceneZone);
+              assetFrac = 1;
+            })
+          : Promise.resolve().then(() => {
+              assetFrac = 1;
+            });
+
+    if (skipIntro) {
+      if (act0) act0.hidden = true;
+      document.documentElement.classList.remove('is-forming');
+      if (heroSvg) heroSvg.classList.add('is-writing');
+    } else if (act0 && pctEl && statusEl && voltageEl && act0Svg) {
+      const start = performance.now();
+      let ready = false;
+      Promise.race([
+        Promise.all([document.fonts?.ready ?? Promise.resolve(), scenePromise]),
+        new Promise((res) => setTimeout(res, 6000)),
+      ]).then(() => {
+        ready = true;
       });
-    } else if (tier === 'T1' && sceneZone && sceneCanvas) {
-      if (curtain) curtain.classList.add('is-lifted');
-      if (loaderHud) loaderHud.hidden = true;
-      if (heroSvg) heroSvg.classList.add('is-writing');
-      const { mountFallback2D } = await import('../home/fallback2d/engine');
-      controller = mountFallback2D(sceneCanvas, sceneZone);
-    } else {
-      if (curtain) curtain.classList.add('is-lifted');
-      if (loaderHud) loaderHud.hidden = true;
-      if (heroSvg) heroSvg.classList.add('is-writing');
+
+      const tickAct0 = (now: number) => {
+        const elapsed = now - start;
+        const timeProg = Math.min(1, elapsed / 2200);
+        const prog = Math.min(1, timeProg * (ready ? 1 : Math.max(0.45, assetFrac * 0.92)));
+        pctEl.textContent = `${Math.floor(prog * 100)}%`;
+        voltageEl.textContent = `V_FORM +${(prog * 2.4).toFixed(2)} V · I_CC = 100 µA`;
+        act0Svg.style.clipPath = `inset(0 ${(1 - prog) * 100}% 0 0)`;
+
+        if (timeProg >= 1 && ready) {
+          statusEl.textContent = 'SET · FILAMENT BRIDGED';
+          pctEl.textContent = '100%';
+          act0.classList.add('is-bridged');
+          localStorage.setItem('matis:intro:v1', '1');
+          setTimeout(() => {
+            document.documentElement.classList.remove('is-forming');
+            act0.classList.add('is-lifted');
+            if (heroSvg) heroSvg.classList.add('is-writing');
+            setTimeout(() => {
+              act0.hidden = true;
+            }, 450);
+          }, 320);
+          return;
+        }
+        requestAnimationFrame(tickAct0);
+      };
+      requestAnimationFrame(tickAct0);
     }
+
+    // Replay intro reset
+    document.querySelectorAll('[data-replay-intro]').forEach((el) => {
+      el.addEventListener('click', () => {
+        localStorage.removeItem('matis:intro:v1');
+      });
+    });
 
     window.addEventListener('matis:chapter-change', ((e: CustomEvent<{ index: number }>) => {
       setActiveChapter(e.detail.index);
@@ -399,35 +456,37 @@ import Scope from '../components/Scope.astro';
 </script>
 
 <style>
-  .act0-curtain {
+  :global(html.is-forming body) {
+    overflow: hidden;
+  }
+  :global(html.is-forming) .hero,
+  :global(html.is-forming) .scene-zone,
+  :global(html.is-forming) .directory,
+  :global(html.is-forming) .scale-hud {
+    visibility: hidden;
+  }
+
+  .act0-stage {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: 100;
     background-color: var(--paper);
+    display: grid;
+    place-items: center;
     transition: opacity 420ms var(--ease-ui);
   }
-  .act0-curtain.is-lifted {
+  .act0-stage[hidden] {
+    display: none;
+  }
+  .act0-stage.is-lifted {
     opacity: 0;
     pointer-events: none;
   }
-
-  .loader-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 95;
-    background-color: transparent;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-  }
-  .loader-overlay[hidden] {
-    display: none;
-  }
-  .loader-hud {
+  .act0-hud {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    height: min(82vh, 580px);
+    gap: 1.5rem;
+    height: min(76vh, 520px);
     justify-content: space-between;
   }
   .loader-top,
@@ -437,8 +496,53 @@ import Scope from '../components/Scope.astro';
     align-items: center;
     gap: 1rem;
   }
-  .loader-spacer {
+  .act0-gap {
+    display: flex;
+    align-items: center;
+    gap: 0;
     flex: 1;
+    border-top: 1px solid var(--major);
+    border-bottom: 1px solid var(--major);
+    position: relative;
+    overflow: hidden;
+  }
+  .act0-elec {
+    width: 28px;
+    height: 110px;
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 420ms var(--ease-ui), opacity 380ms var(--ease-ui);
+  }
+  .act0-stage.is-bridged .act0-elec-left {
+    transform: translateX(-80px);
+    opacity: 0;
+  }
+  .act0-stage.is-bridged .act0-elec-right {
+    transform: translateX(80px);
+    opacity: 0;
+  }
+  .act0-filament-svg {
+    flex: 1;
+    height: 120px;
+    clip-path: inset(0 100% 0 0);
+  }
+  .fil-glow {
+    fill: none;
+    stroke: var(--acc);
+    stroke-width: 7;
+    opacity: 0.25;
+  }
+  .fil-core {
+    fill: none;
+    stroke: var(--acc);
+    stroke-width: 2;
+  }
+  .act0-stage.is-bridged .fil-core {
+    stroke: var(--acc);
+    filter: drop-shadow(0 0 6px var(--acc));
   }
 
   .debug-overlay {
@@ -466,7 +570,8 @@ import Scope from '../components/Scope.astro';
     width: 100vw;
     height: 100vh;
     pointer-events: none;
-    z-index: 85;
+    z-index: 1;
+    opacity: 0;
   }
 
   .hero {
@@ -506,16 +611,34 @@ import Scope from '../components/Scope.astro';
     stroke-width: 1.4px;
     stroke-dasharray: 640;
     stroke-dashoffset: 640;
-    transition: stroke-dashoffset 1100ms var(--ease-ui), fill 600ms var(--ease-ui) 650ms;
+    transition: stroke-dashoffset 1300ms var(--ease-ui), fill 600ms var(--ease-ui) 750ms;
   }
   .matis-write-svg.is-writing .matis-stroke-text {
     stroke-dashoffset: 0;
     fill: var(--ink);
   }
+  .matis-write-head {
+    fill: var(--acc);
+    opacity: 0;
+  }
+  .matis-write-svg.is-writing .matis-write-head {
+    animation: writeHeadSweep 1250ms var(--ease-ui) forwards;
+  }
+  @keyframes writeHeadSweep {
+    0% { opacity: 1; transform: translateX(0); }
+    85% { opacity: 1; transform: translateX(390px); }
+    100% { opacity: 0; transform: translateX(410px); }
+  }
 
   .hero-filament-slot {
+    max-width: 680px;
     height: 64px;
-    margin-block: 0.35rem 0.5rem;
+    margin-block: 0.25rem 0.5rem;
+  }
+  .hero-filament-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
   .hero-fullform {
     max-width: 58ch;
@@ -552,6 +675,7 @@ import Scope from '../components/Scope.astro';
     max-width: 520px;
     padding: 1.4rem;
     background: color-mix(in srgb, var(--surface) 90%, transparent);
+    transition: opacity 220ms var(--ease-ui);
   }
   .act2-title {
     font-size: clamp(24px, 3.2vw, 36px);
